@@ -16,7 +16,7 @@
     "@tsukimi/sdk": "workspace:*",
     "@tsukimi/types": "workspace:*",
     "@xterm/addon-fit": "^0.10.0",
-    "@xterm/addon-search": "^0.15.0",
+    "@xterm/addon-search": "^0.16.0",
     "@xterm/xterm": "^5.5.0",
     "lucide-vue-next": "^1.0.0",
     "pinia": "^3.0.2",
