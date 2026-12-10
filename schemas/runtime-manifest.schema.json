@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/RuntimeManifest",
+  "$defs": {
+    "RuntimeManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "id",
+        "provider",
+        "version",
+        "target",
+        "source",
+        "mirrors",
+        "archiveFormat",
+        "archiveBytes",
+        "expandedBytes",
+        "maxFiles",
+        "maxExpandedBytes",
+        "stripPrefix",
+        "entrypoints",
+        "integrity",
+        "license",
+        "dependencies",
+        "environment",
+        "securityStatus",
+        "reviewedAt",
+        "upstreamRevision"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "$ref": "#/$defs/ManifestProvider"
+        },
+        "version": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/RuntimeTarget"
+        },
+        "source": {
+          "type": "string"
+        },
+        "mirrors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "archiveFormat": {
+          "enum": [
+            "zip",
+            "tar_gz",
+            "tar_xz"
+          ]
+        },
+        "archiveBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expandedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxFiles": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxExpandedBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stripPrefix": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entrypoints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "integrity": {
+          "$ref": "#/$defs/RuntimeIntegrity"
+        },
+        "license": {
+          "$ref": "#/$defs/RuntimeLicense"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "environment": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "securityStatus": {
+          "type": "string"
+        },
+        "reviewedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "upstreamRevision": {
+          "type": "string"
+        }
+      },
+      "description": "Verified fixed-provider manifest. Environment entries and entrypoints describe audited provider behavior, not arbitrary executable commands or scripts. Each component's license and target must be checked independently."
+    },
+    "RuntimeLicense": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "notices",
+        "reviewStatus",
+        "redistributionAllowed",
+        "personalOfflineBackupAllowed"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reviewStatus": {
+          "type": "string"
+        },
+        "redistributionAllowed": {
+          "type": "boolean"
+        },
+        "personalOfflineBackupAllowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RuntimeIntegrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "sha512Sri",
+        "provenance",
+        "evidenceUrl",
+        "publisherSignature"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sha512Sri": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provenance": {
+          "type": "string"
+        },
+        "evidenceUrl": {
+          "type": "string"
+        },
+        "publisherSignature": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "Trust comes from the verified catalog and upstream evidence, not from a mirror's claimed digest. Null publisherSignature means no verified publisher signature is claimed."
+    },
+    "RuntimeTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "arch",
+        "abi",
+        "minimumOs"
+      ],
+      "properties": {
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "abi": {
+          "type": "string"
+        },
+        "minimumOs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ManifestProvider": {
+      "enum": [
+        "node",
+        "git",
+        "pnpm",
+        "redis_windows",
+        "valkey",
+        "browser",
+        "fonts",
+        "ffmpeg"
+      ],
+      "description": "Fixed runtime library provider IDs. Catalog redis_windows refers to the required redis-windows community build; catalog presence is not native platform support."
+    }
+  }
+}

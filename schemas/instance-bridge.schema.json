@@ -1,0 +1,592 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/InstanceBridge",
+  "$defs": {
+    "InstanceBridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configuration",
+        "runtime",
+        "listenerAvailable",
+        "bundledVersion",
+        "bundledSha256",
+        "lastErrorCode",
+        "accountAdapters"
+      ],
+      "properties": {
+        "configuration": {
+          "$ref": "#/$defs/BridgeConfiguration"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BridgeStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "listenerAvailable": {
+          "type": "boolean"
+        },
+        "bundledVersion": {
+          "type": "string"
+        },
+        "bundledSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "lastErrorCode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "accountAdapters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BridgeAdapter"
+          }
+        }
+      }
+    },
+    "BridgeAdapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Reviewed source and capability registry, not a claim that the optional adapter is installed or connected. Current account observations are separate.",
+      "required": [
+        "id",
+        "framework",
+        "name",
+        "source",
+        "installation",
+        "connection",
+        "configuration",
+        "operations",
+        "redistributionAllowed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "framework": {
+          "enum": [
+            "trss",
+            "miao"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "commit",
+            "path",
+            "licenseEvidence"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "path": {
+              "type": "string"
+            },
+            "licenseEvidence": {
+              "type": "string"
+            }
+          }
+        },
+        "installation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "runtimeIndicator"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "framework_bundled",
+                "optional_upstream_plugin"
+              ]
+            },
+            "runtimeIndicator": {
+              "type": "string"
+            }
+          }
+        },
+        "connection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "unobservableState"
+          ],
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "unobservableState": {
+              "const": "unknown"
+            }
+          }
+        },
+        "configuration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "schema",
+            "reason"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "external",
+                "unsupported",
+                "read_only"
+              ]
+            },
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/JsonValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "operations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observe",
+            "login",
+            "scan",
+            "verify",
+            "configureSigning",
+            "logout",
+            "reconnect"
+          ],
+          "properties": {
+            "observe": {
+              "enum": [
+                "available",
+                "unsupported"
+              ]
+            },
+            "login": {
+              "const": "unsupported"
+            },
+            "scan": {
+              "const": "unsupported"
+            },
+            "verify": {
+              "const": "unsupported"
+            },
+            "configureSigning": {
+              "const": "unsupported"
+            },
+            "logout": {
+              "const": "unsupported"
+            },
+            "reconnect": {
+              "const": "unsupported"
+            }
+          }
+        },
+        "redistributionAllowed": {
+          "const": false
+        }
+      }
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "BridgeStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "sessionId",
+        "runtimeId",
+        "connectedAt",
+        "lastSeenAt",
+        "lastSnapshotAt",
+        "seq",
+        "revision",
+        "fresh",
+        "reason",
+        "capabilities",
+        "snapshot",
+        "accountsObservedSince"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "connecting",
+            "ready",
+            "stale",
+            "revoked",
+            "incompatible"
+          ]
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "runtimeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "connectedAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lastSeenAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lastSnapshotAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "runtime.snapshot",
+              "runtime.lifecycle",
+              "accounts.observe",
+              "accounts.challenge",
+              "guoba.config"
+            ]
+          }
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BridgeRuntimeSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accountsObservedSince": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BridgeAccountObservation"
+          }
+        }
+      }
+    },
+    "BridgeAccountObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter",
+        "accountId",
+        "observedSince"
+      ],
+      "properties": {
+        "adapter": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": "string"
+        },
+        "observedSince": {
+          "type": "integer"
+        }
+      }
+    },
+    "BridgeRuntimeSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ready",
+        "plugins",
+        "redis",
+        "metrics",
+        "accounts"
+      ],
+      "properties": {
+        "ready": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "plugins": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/BridgePlugin"
+          }
+        },
+        "redis": {
+          "enum": [
+            "connected",
+            "disconnected",
+            "unknown"
+          ]
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BridgeMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accounts": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/BridgeAccount"
+          }
+        }
+      }
+    },
+    "BridgeAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Identity is the tuple (instanceId,adapter,accountId). Never key accounts only by display name. No secret or private message fields are permitted.",
+      "required": [
+        "adapter",
+        "accountId",
+        "state",
+        "nickname",
+        "avatarUrl",
+        "onlineSince"
+      ],
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "state": {
+          "enum": [
+            "online",
+            "offline",
+            "connecting",
+            "unknown"
+          ]
+        },
+        "nickname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "avatarUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2048
+        },
+        "onlineSince": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Only supplied when the upstream exposes the real timestamp; observation start is separate."
+        }
+      }
+    },
+    "BridgeMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Metrics cover the reporting Node process only. CPU is cumulative process.cpuUsage microseconds, not percent. Event-loop delay is the latest sample mean. Null metrics means advanced monitoring was disabled.",
+      "required": [
+        "uptimeSeconds",
+        "rssBytes",
+        "heapUsedBytes",
+        "heapTotalBytes",
+        "cpuUserMicros",
+        "cpuSystemMicros",
+        "eventLoopDelayMs"
+      ],
+      "properties": {
+        "uptimeSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rssBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heapUsedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heapTotalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuUserMicros": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuSystemMicros": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eventLoopDelayMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "BridgePlugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "status"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "enum": [
+            "loaded",
+            "failed",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "BridgeConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "artifactSha256",
+        "version",
+        "previousSha256",
+        "enabled",
+        "advancedMonitoring"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "artifactSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previousSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "advancedMonitoring": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

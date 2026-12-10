@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="tsukimi-night" x1="28" y1="20" x2="228" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#182038"/>
+      <stop offset="1" stop-color="#0E1322"/>
+    </linearGradient>
+    <linearGradient id="tsukimi-moon" x1="76" y1="54" x2="206" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6F8FF"/>
+      <stop offset="1" stop-color="#C8D6FF"/>
+    </linearGradient>
+    <linearGradient id="tsukimi-beacon" x1="158" y1="80" x2="190" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A5B8FF"/>
+      <stop offset="1" stop-color="#6985F6"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#tsukimi-night)"/>
+  <rect x="11" y="11" width="234" height="234" rx="55" stroke="#99AEFF" stroke-opacity="0.22" stroke-width="4"/>
+  <circle cx="130" cy="130" r="88" stroke="#94A8F8" stroke-opacity="0.1" stroke-width="2" stroke-dasharray="6 10"/>
+  <path d="M150.5 58C108.4 59.6 76 94.2 76 136.6C76 180.1 111.3 215.4 154.8 215.4C178.1 215.4 199 205.2 213.4 189.1C203.7 192.9 193 195 181.8 195C139.8 195 105.7 160.9 105.7 118.9C105.7 93.4 118.3 70.9 137.7 57.3C141.9 57.5 146.2 57.7 150.5 58Z" fill="url(#tsukimi-moon)"/>
+  <circle cx="174" cy="98" r="28" stroke="#8EA5FF" stroke-opacity="0.28" stroke-width="3"/>
+  <circle cx="174" cy="98" r="15" fill="url(#tsukimi-beacon)"/>
+</svg>

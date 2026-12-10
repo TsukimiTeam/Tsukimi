@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/Settings",
+  "$defs": {
+    "Settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "revision",
+        "locale",
+        "theme",
+        "onboardingComplete",
+        "installStrategy",
+        "runtimeMode",
+        "runtimeRoot",
+        "projectRoot",
+        "dataRoot"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "locale": {
+          "enum": [
+            "zh-CN",
+            "en"
+          ]
+        },
+        "theme": {
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "onboardingComplete": {
+          "type": "boolean"
+        },
+        "installStrategy": {
+          "enum": [
+            "hybrid",
+            "portable",
+            "system"
+          ]
+        },
+        "runtimeMode": {
+          "enum": [
+            "managed",
+            "system",
+            "custom"
+          ]
+        },
+        "runtimeRoot": {
+          "$ref": "#/$defs/RootPreference"
+        },
+        "projectRoot": {
+          "$ref": "#/$defs/RootPreference"
+        },
+        "dataRoot": {
+          "$ref": "#/$defs/RootPreference"
+        }
+      }
+    },
+    "RootPreference": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Null resets the preference. Relative ordinary components resolve against the active data root; slash and backslash are normalized as separators. Absolute paths must be native to the owning host: Windows requires an explicit drive, Unix rejects drive paths. UNC/device forms, parent/current components, duplicate interior separators, control characters, <>:\"|?*, reserved device stems, trailing dots and spaces are rejected. The server also enforces at most 4096 UTF-8 bytes; JSON Schema maxLength counts code points. This schema expresses the common lexical rules and the union of native absolute forms, not cross-platform support. Saving does not inspect, create or move directories.",
+      "pattern": "^(?:(?:[A-Za-z]:[\\\\/]|[\\\\/])?(?:[^<>:\"|?*\\\\/]+(?:[\\\\/][^<>:\"|?*\\\\/]+)*[\\\\/]?)?|[A-Za-z]:[\\\\/]{2})$",
+      "allOf": [
+        {
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]"
+          }
+        },
+        {
+          "not": {
+            "type": "string",
+            "pattern": "[. ](?:[\\\\/]|$)"
+          }
+        },
+        {
+          "not": {
+            "type": "string",
+            "pattern": "(?:^|[\\\\/])(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(?:\\.|[\\\\/]|$)"
+          }
+        }
+      ]
+    }
+  }
+}

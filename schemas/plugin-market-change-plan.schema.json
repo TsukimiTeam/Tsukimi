@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/MarketChangePlan",
+  "$defs": {
+    "MarketChangePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "planId",
+        "expiresAt",
+        "runtimeIds",
+        "review"
+      ],
+      "properties": {
+        "planId": {
+          "$ref": "#/$defs/ManagedId"
+        },
+        "expiresAt": {
+          "type": "integer"
+        },
+        "runtimeIds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "review": {
+          "$ref": "#/$defs/MarketChangeReview"
+        }
+      }
+    },
+    "MarketChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "marketId",
+        "coordinate",
+        "type",
+        "change",
+        "target",
+        "mirror",
+        "installDependencies",
+        "trustedOnly",
+        "compatibility",
+        "dependencyTrustInherited"
+      ],
+      "properties": {
+        "marketId": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "coordinate": {
+          "$ref": "#/$defs/MarketCoordinate"
+        },
+        "type": {
+          "enum": [
+            "git",
+            "javascript"
+          ]
+        },
+        "change": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarketTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mirror": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "installDependencies": {
+          "type": "boolean"
+        },
+        "trustedOnly": {
+          "type": "boolean"
+        },
+        "compatibility": {
+          "const": "unknown"
+        },
+        "dependencyTrustInherited": {
+          "const": false
+        },
+        "sourceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9_][a-z0-9_-]{0,95}$"
+        }
+      }
+    },
+    "MarketTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "coordinate",
+        "commit",
+        "branch",
+        "sha256",
+        "versions",
+        "preview",
+        "previewTruncated",
+        "trust",
+        "resolvedAt",
+        "warnings",
+        "repositoryId",
+        "ownerId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "coordinate": {
+          "$ref": "#/$defs/MarketCoordinate"
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MarketVersion"
+          }
+        },
+        "preview": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previewTruncated": {
+          "type": "boolean"
+        },
+        "trust": {
+          "$ref": "#/$defs/MarketTrust"
+        },
+        "resolvedAt": {
+          "type": "integer"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repositoryId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9_][a-z0-9_-]{0,95}$"
+        }
+      }
+    },
+    "MarketTrust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "mode",
+        "recordId",
+        "records",
+        "revocations"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "unverified",
+            "verified",
+            "outdated",
+            "revoked",
+            "unknown",
+            "expired"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "repository",
+            "branch",
+            "commit",
+            "file_hash",
+            null
+          ]
+        },
+        "recordId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        "revocations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      }
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "MarketVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "commit"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "branch",
+            "tag"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "commit": {
+          "$ref": "#/$defs/GitObjectId"
+        }
+      }
+    },
+    "GitObjectId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "MarketCoordinate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "reference",
+        "path"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "ManagedId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "description": "Opaque lowercase hexadecimal identifier; the operation specifies whether this is a plan, runtime or process session."
+    }
+  }
+}

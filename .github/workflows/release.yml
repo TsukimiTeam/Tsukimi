@@ -1,0 +1,79 @@
+name: Publish accepted Windows release
+on:
+  push:
+    tags: ['v*', '!v0.0.1']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'TsukimiTeam/Tsukim'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: release-evidence
+          path: acceptance-evidence
+          persist-credentials: false
+      - name: Fetch an already-built candidate for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs download candidate "$GITHUB_SHA"
+      - name: Fail closed on missing, mismatched or unsigned acceptance
+        env:
+          RELEASE_ACCEPTANCE_PUBLIC_KEY: ${{ vars.RELEASE_ACCEPTANCE_PUBLIC_KEY }}
+          RELEASE_EVIDENCE_DIRECTORY: acceptance-evidence/${{ github.ref_name }}
+        run: node scripts/release.mjs verify candidate "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: accepted-release
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: accepted-release
+          path: candidate
+      - name: Upload all attachments before exposing the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: TsukimiTeam/Tsukim
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'A release already exists; refusing to overwrite published or draft assets.' >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --verify-tag --draft --title "Tsukimi $RELEASE_TAG" --notes 'Windows x64. Unsigned (no Authenticode); Windows may show an unknown-publisher warning. Includes portable ZIP, installer, tools, corresponding source, checksums and third-party notices. 已通过对应提交与制品摘要的独立验收门禁。'
+          gh release upload "$RELEASE_TAG" candidate/*
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+  update-channel:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/update-channel.yml
+    secrets: inherit

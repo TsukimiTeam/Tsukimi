@@ -1,0 +1,37 @@
+[package]
+license.workspace = true
+name = "tsukimi-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22.1"
+ed25519-dalek = "2.2"
+flate2 = "1.1"
+fs2 = "0.4.3"
+getrandom.workspace = true
+hex.workspace = true
+lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std", "xz"] }
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar = "0.4.44"
+tokio = { workspace = true, features = ["fs", "process"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+url = "2.5.9"
+zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock"] }
+winreg = "0.56"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["encoder"] }
+tempfile.workspace = true
+

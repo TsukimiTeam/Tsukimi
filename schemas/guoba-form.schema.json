@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/GuobaForm",
+  "$defs": {
+    "GuobaForm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "plugin",
+        "fields",
+        "writable"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "plugin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "title",
+            "description",
+            "link"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/PluginId"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^https://[^@?#\\s]+$"
+            }
+          }
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/GuobaField"
+          }
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "GuobaField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "component",
+        "label",
+        "description",
+        "link",
+        "defaultValue",
+        "sensitive",
+        "readOnly",
+        "visible",
+        "required",
+        "options",
+        "dynamic",
+        "dependsOn",
+        "constraints",
+        "unsupportedReason"
+      ],
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuobaFieldId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "component": {
+          "enum": [
+            "input",
+            "textarea",
+            "number",
+            "password",
+            "switch",
+            "select",
+            "multi-select",
+            "radio",
+            "array",
+            "object",
+            "group",
+            "color",
+            "slider",
+            "date",
+            "unsupported"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https://[^@?#\\s]+$"
+        },
+        "defaultValue": {
+          "$ref": "#/$defs/GuobaJson"
+        },
+        "sensitive": {
+          "type": "boolean"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/GuobaOption"
+          }
+        },
+        "dynamic": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/GuobaTarget"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GuobaFieldId"
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "max",
+            "step",
+            "minLength",
+            "maxLength"
+          ],
+          "properties": {
+            "min": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "step": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "minLength": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "maxLength": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "unsupportedReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GuobaFieldId": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(?:(?!(?:__proto__|constructor|prototype)(?:\\.|$))[A-Za-z0-9_-]+\\.){0,7}(?!(?:__proto__|constructor|prototype)$)[A-Za-z0-9_-]+$"
+    },
+    "GuobaTarget": {
+      "enum": [
+        "options",
+        "visible",
+        "required",
+        "validator"
+      ]
+    },
+    "GuobaOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "value",
+        "disabled"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "disabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "GuobaJson": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "maxLength": 4096
+        },
+        {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/GuobaJson"
+          }
+        },
+        {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "$ref": "#/$defs/GuobaFieldId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/GuobaJson"
+          }
+        }
+      ]
+    },
+    "PluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$"
+    }
+  }
+}

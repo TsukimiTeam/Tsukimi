@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-08",
+  "supportEntry": "guoba.support.js",
+  "sources": [
+    {
+      "id": "guoba-upstream",
+      "alias": "guoba",
+      "pluginId": "guoba-plugin",
+      "repository": "https://github.com/guoba-yunzai/guoba-plugin",
+      "commit": "eab9cb27c0a4af105307568a84fee33ba6413b95",
+      "version": "1.4.2",
+      "license": "GPL-3.0-or-later",
+      "sha256": "cec7244fa720ee9d9cdeda78f84986f41eb64dfd6b9737cb37b4037be5ca482e",
+      "redistributionAllowed": false
+    },
+    {
+      "id": "guoba-trss",
+      "alias": "trss-guoba",
+      "pluginId": "guoba-plugin",
+      "repository": "https://github.com/TimeRainStarSky/Yunzai-Guoba-Plugin",
+      "commit": "22f78a71b1d7ed2542be76aa464d3b42fc0f8bed",
+      "version": "1.3.1",
+      "license": "GPL-3.0-or-later",
+      "sha256": "7645473451252439a691c376e61779fb701bb0cc64d6b79c6c05b4f320539b89",
+      "redistributionAllowed": false
+    },
+    {
+      "id": "miao-plugin",
+      "alias": "miao-plugin-objects",
+      "pluginId": "miao-plugin",
+      "repository": "https://github.com/yoimiya-kokomi/miao-plugin",
+      "commit": "7eb13927ec6cc9b3d55516a61adfcd5de353656f",
+      "version": "2.3.3",
+      "license": "MIT",
+      "sha256": "7446ae05888067cc5f9719625acd1b8f8b07689482cbbdd1fd157d9fd9a012cb",
+      "redistributionAllowed": false
+    }
+  ]
+}

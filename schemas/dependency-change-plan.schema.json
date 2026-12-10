@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/DependencyChangePlan",
+  "$defs": {
+    "DependencyChangePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "planId",
+        "expiresAt",
+        "runtimeIds",
+        "review"
+      ],
+      "properties": {
+        "planId": {
+          "$ref": "#/$defs/ManagedId"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runtimeIds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ManagedId"
+          }
+        },
+        "review": {
+          "$ref": "#/$defs/DependencyChangeReview"
+        }
+      }
+    },
+    "DependencyChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "scope",
+        "mode",
+        "packagePath",
+        "packages",
+        "packageManager",
+        "nodeVersion",
+        "pnpmVersion",
+        "lockfileSha256",
+        "registryPackages",
+        "lifecycleScripts",
+        "warnings"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "scope": {
+          "enum": [
+            "root",
+            "workspace",
+            "plugin"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/DependencyMode"
+        },
+        "packagePath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "packageManager": {
+          "type": "string"
+        },
+        "nodeVersion": {
+          "type": "string"
+        },
+        "pnpmVersion": {
+          "type": "string"
+        },
+        "lockfileSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "registryPackages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lifecycleScripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "DependencyMode": {
+      "enum": [
+        "offline",
+        "officialRegistry"
+      ]
+    },
+    "ManagedId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "description": "Opaque lowercase hexadecimal identifier; the operation specifies whether this is a plan, runtime or process session."
+    }
+  }
+}

@@ -1,0 +1,33 @@
+[workspace]
+members = ["apps/cli", "apps/daemon", "apps/server", "crates/core", "crates/framework", "crates/local", "crates/market", "crates/service", "crates/network", "crates/runtime", "crates/supervisor"]
+exclude = ["apps/desktop", "tests/phase00/headless", "tests/phase00/windows"]
+resolver = "3"
+
+[workspace.package]
+license = "GPL-3.0-only"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0"
+argon2 = "0.5.3"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+getrandom = "0.3.4"
+hex = "0.4.3"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate"] }
+subtle = "2.6"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "io-util", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tsukimi-core = { path = "crates/core" }
+tsukimi-local = { path = "crates/local" }
+tsukimi-service = { path = "crates/service", default-features = false }
+tsukimi-network = { path = "crates/network" }
+tsukimi-runtime = { path = "crates/runtime" }

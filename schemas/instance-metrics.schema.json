@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/InstanceMetrics",
+  "$defs": {
+    "InstanceMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "sampleAt",
+        "processes",
+        "residentBytes",
+        "cpuTimeMs",
+        "uptimeMs",
+        "complete",
+        "limitations"
+      ],
+      "properties": {
+        "sessionId": {
+          "$ref": "#/$defs/ManagedId"
+        },
+        "sampleAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "processes": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/ProcessIdentity"
+          }
+        },
+        "residentBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuTimeMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "uptimeMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProcessIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pid",
+        "creationToken"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "creationToken": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Operating-system PID and opaque creation identity. PID alone does not establish ownership. This DTO cannot be passed to an arbitrary-process control endpoint."
+    },
+    "ManagedId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "description": "Opaque lowercase hexadecimal identifier; the operation specifies whether this is a plan, runtime or process session."
+    }
+  }
+}

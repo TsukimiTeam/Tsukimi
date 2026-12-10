@@ -1,0 +1,57 @@
+name: Phase 10 desktop native build checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  native-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - name: Compile owner and desktop for the runner's native architecture
+        shell: bash
+        run: |
+          rustc -vV | grep -Fx "host: $BUILD_TARGET"
+          cargo build --locked --release --target "$BUILD_TARGET" -p tsukimi-daemon
+          cargo build --locked --release --target "$BUILD_TARGET" --manifest-path apps/desktop/Cargo.toml
+      - if: runner.os == 'macOS'
+        run: |
+          otool -L "target/$BUILD_TARGET/release/tsukimi-daemon"
+          otool -L "apps/desktop/target/$BUILD_TARGET/release/tsukimi-desktop"
+      - if: runner.os == 'Linux'
+        run: |
+          file "target/$BUILD_TARGET/release/tsukimi-daemon"
+          ldd "apps/desktop/target/$BUILD_TARGET/release/tsukimi-desktop"

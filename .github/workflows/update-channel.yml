@@ -1,0 +1,56 @@
+name: Renew signed update channel
+on:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '23 3 * * 1'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: tsukimi-update-pages
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.repository == 'TsukimiTeam/Tsukim'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release-signing
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: Download the latest stable release without rebuilding it
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs download-latest candidate
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: release-evidence
+          path: acceptance-evidence
+          persist-credentials: false
+      - name: Reverify acceptance and sign the next 21 days
+        env:
+          RELEASE_ACCEPTANCE_PUBLIC_KEY: ${{ vars.RELEASE_ACCEPTANCE_PUBLIC_KEY }}
+          TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY }}
+          DESKTOP_UPDATE_PRIVATE_KEY: ${{ secrets.DESKTOP_UPDATE_PRIVATE_KEY }}
+          EVIDENCE_DIRECTORY: acceptance-evidence/${{ steps.release.outputs.tag }}
+        run: node scripts/update-feed.mjs candidate "$EVIDENCE_DIRECTORY" public
+      - uses: actions/upload-pages-artifact@v3.0.1
+        with:
+          path: public
+  deploy:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4.0.5
+        id: deployment

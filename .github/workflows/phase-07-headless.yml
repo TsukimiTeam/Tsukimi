@@ -1,0 +1,113 @@
+name: Phase 07 native headless test packages
+on: [workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  native-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - name: Confirm native target
+        run: |
+          rustc -vV | grep -Fx "host: $BUILD_TARGET"
+      - name: Build isolated headless entry
+        run: cargo build --locked --release --target "$BUILD_TARGET" -p tsukimi-server --no-default-features --features headless
+      - name: Test signed manual verification against the built ELF
+        env:
+          TSUKIMI_MANAGER_TEST_ARTIFACT: ${{ github.workspace }}/target/${{ matrix.target }}/release/tsukimi-server
+        run: cargo test --locked -p tsukimi-cli --test manager_update -- --nocapture
+      - name: Audit headless dependencies and run copied ELF
+        run: |
+          binary="target/$BUILD_TARGET/release/tsukimi-server"
+          python -B -X utf8 tests/phase01/headless_deps.py --target "$BUILD_TARGET" --bin "$binary"
+          python -B -X utf8 tests/phase07/headless_smoke.py --server "$binary"
+      - name: Generate unsigned test artifact and declared license inventory
+        run: |
+          binary="target/$BUILD_TARGET/release/tsukimi-server"
+          destination="$RUNNER_TEMP/$BUILD_TARGET-unsigned"
+          python -B -X utf8 scripts/package_headless.py --bin "$binary" --target "$BUILD_TARGET" --output "$destination"
+          cargo tree --locked --target "$BUILD_TARGET" -p tsukimi-server --no-default-features --features headless -e normal --prefix none --format '{p}|{l}|{r}' | LC_ALL=C sort -u > "$destination/cargo-declared-licenses.txt"
+          cd "$destination"
+          sha256sum -c -- *.sha256
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: tsukimi-server-${{ matrix.target }}-unsigned-test-only
+          path: ${{ runner.temp }}/${{ matrix.target }}-unsigned
+          if-no-files-found: error
+          retention-days: 7
+
+  native-musl-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            host: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            host: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      BUILD_TARGET: ${{ matrix.target }}
+      BUILD_HOST: ${{ matrix.host }}
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - name: Configure the native musl C compiler on the disposable runner
+        run: |
+          rustc -vV | grep -Fx "host: $BUILD_HOST"
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y musl-tools
+          command -v musl-gcc
+          rustup target add "$BUILD_TARGET"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - name: Build and test a static musl candidate
+        run: |
+          cargo build --locked --release --target "$BUILD_TARGET" -p tsukimi-server --no-default-features --features headless
+          binary="target/$BUILD_TARGET/release/tsukimi-server"
+          python -B -X utf8 tests/phase01/headless_deps.py --target "$BUILD_TARGET" --bin "$binary"
+          python -B -X utf8 tests/phase07/headless_smoke.py --server "$binary"

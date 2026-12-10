@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tsukimi（月见）",
+  "version": "0.0.1",
+  "identifier": "app.tsukimi.manager",
+  "build": {
+    "beforeBuildCommand": { "script": "pnpm build", "cwd": "../.." },
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "Tsukimi（月见）",
+        "width": 1200,
+        "height": 780,
+        "minWidth": 640,
+        "minHeight": 520,
+        "visible": true,
+        "devtools": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["brand/icon.png", "brand/icon.ico", "brand/icon.icns"]
+  }
+}

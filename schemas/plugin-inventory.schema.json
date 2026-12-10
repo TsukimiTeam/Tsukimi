@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/PluginInventory",
+  "$defs": {
+    "PluginInventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "bridgeFresh"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiskPlugin"
+          }
+        },
+        "bridgeFresh": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DiskPlugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "kind",
+        "state",
+        "managed",
+        "loaderCandidate",
+        "runtimeState",
+        "packageName",
+        "version",
+        "repository",
+        "branch",
+        "commit",
+        "dirty",
+        "dependencies",
+        "lifecycleScripts",
+        "guobaSupportFile",
+        "guobaSupportSha256",
+        "snapshotId",
+        "issues"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/PluginDiskState"
+        },
+        "managed": {
+          "type": "boolean"
+        },
+        "loaderCandidate": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "runtimeState": {
+          "enum": [
+            "not_observed",
+            "unknown",
+            "loaded",
+            "failed"
+          ],
+          "description": "not_observed means no matching fresh Bridge observation; unknown is an explicit runtime observation. Disk presence does not prove load success."
+        },
+        "packageName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lifecycleScripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "guobaSupportFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guobaSupportSha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshotId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManagedId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ManagedId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "description": "Opaque lowercase hexadecimal identifier; the operation specifies whether this is a plan, runtime or process session."
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "PluginDiskState": {
+      "enum": [
+        "enabled",
+        "disabled",
+        "retained",
+        "uninstalled"
+      ]
+    }
+  }
+}

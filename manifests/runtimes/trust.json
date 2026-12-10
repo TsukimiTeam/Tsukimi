@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "keys": [
+    {
+      "id": "tsukimi-local-review-2026-12-08",
+      "publicKey": "8e9bc181fd662c56b7a166a588fb746969354379e8aea98ff5c1964ba62a846d",
+      "firstSequence": 1,
+      "lastSequence": 1,
+      "notBefore": 1796661183,
+      "notAfter": 1812213183,
+      "channel": "development-reviewed"
+    }
+  ]
+}

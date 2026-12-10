@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/InstanceSchedule",
+  "$defs": {
+    "InstanceSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "index",
+        "instanceId",
+        "action",
+        "sqlitePath",
+        "recurrence",
+        "missedPolicy",
+        "enabled",
+        "revision",
+        "nextRunAt",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "instanceId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "action": {
+          "enum": [
+            "restart",
+            "sqlite_backup"
+          ]
+        },
+        "sqlitePath": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SqliteDatabasePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recurrence": {
+          "$ref": "#/$defs/ScheduleRecurrence"
+        },
+        "missedPolicy": {
+          "enum": [
+            "skip",
+            "run_once"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "nextRunAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ScheduleRecurrence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "intervalSeconds"
+          ],
+          "properties": {
+            "kind": {
+              "const": "interval"
+            },
+            "intervalSeconds": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 604800
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "hour",
+            "minute",
+            "utcOffsetMinutes"
+          ],
+          "properties": {
+            "kind": {
+              "const": "daily"
+            },
+            "hour": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            },
+            "minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 59
+            },
+            "utcOffsetMinutes": {
+              "type": "integer",
+              "minimum": -840,
+              "maximum": 840
+            }
+          }
+        }
+      ]
+    },
+    "SqliteDatabasePath": {
+      "type": "string",
+      "pattern": "^data/db/[^/]+(?:/[^/]+){0,4}$",
+      "maxLength": 256,
+      "description": "Instance-relative. Core additionally enforces UTF-8 byte limit, safe components, sensitive name exclusions and root identity."
+    }
+  }
+}

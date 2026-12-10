@@ -1,0 +1,13 @@
+{
+  "name": "tsukimi-phase02-puppeteer-driver",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Isolated Phase 02 Puppeteer compatibility probe; not a production workspace package",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "puppeteer-core": "26.0.0"
+  }
+}

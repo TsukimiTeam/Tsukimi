@@ -1,0 +1,30 @@
+[package]
+license.workspace = true
+name = "tsukimi-cli"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "tsukimi"
+path = "src/main.rs"
+
+[dependencies]
+ed25519-dalek = "=2.2.0"
+hex.workspace = true
+semver = "=1.0.28"
+serde.workspace = true
+tsukimi-local = { path = "../../crates/local" }
+serde_json = "=1.0.157"
+sha2.workspace = true
+tokio = { version = "=1.54.1", features = ["rt", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+getrandom.workspace = true
+tempfile.workspace = true

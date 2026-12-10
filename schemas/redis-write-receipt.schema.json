@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/RedisWriteReceipt",
+  "$defs": {
+    "RedisWriteReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receiptId",
+        "outcome"
+      ],
+      "properties": {
+        "receiptId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "outcome": {
+          "enum": [
+            "unknown",
+            "applied",
+            "conflict"
+          ]
+        }
+      }
+    }
+  }
+}

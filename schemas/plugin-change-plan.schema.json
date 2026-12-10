@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/PluginChangePlan",
+  "$defs": {
+    "PluginChangePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "planId",
+        "expiresAt",
+        "runtimeIds",
+        "review"
+      ],
+      "properties": {
+        "planId": {
+          "$ref": "#/$defs/ManagedId"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runtimeIds": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ManagedId"
+          }
+        },
+        "review": {
+          "$ref": "#/$defs/PluginChangeReview"
+        }
+      }
+    },
+    "PluginChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "request",
+        "framework",
+        "target",
+        "repository",
+        "source",
+        "requiresGit",
+        "warnings"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/ManagedId"
+        },
+        "request": {
+          "$ref": "#/$defs/PluginChangeInput"
+        },
+        "framework": {
+          "enum": [
+            "trss",
+            "miao"
+          ]
+        },
+        "target": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginCatalogVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requiresGit": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PluginCatalogVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commit",
+        "tree",
+        "version",
+        "dependencies",
+        "lifecycleScripts",
+        "licenseBlob"
+      ],
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "tree": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "lifecycleScripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "licenseBlob": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "GitObjectId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "PluginChangeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pluginId",
+        "action"
+      ],
+      "properties": {
+        "pluginId": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "action": {
+          "$ref": "#/$defs/PluginAction"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitObjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshotId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManagedId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "install",
+                  "update"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "commit"
+            ],
+            "properties": {
+              "commit": {
+                "$ref": "#/$defs/GitObjectId"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "commit": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "rollback"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "snapshotId"
+            ],
+            "properties": {
+              "snapshotId": {
+                "$ref": "#/$defs/ManagedId"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "snapshotId": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ManagedId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "description": "Opaque lowercase hexadecimal identifier; the operation specifies whether this is a plan, runtime or process session."
+    },
+    "PluginAction": {
+      "enum": [
+        "install",
+        "update",
+        "disable",
+        "enable",
+        "uninstall",
+        "rollback"
+      ]
+    },
+    "PluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$"
+    }
+  }
+}

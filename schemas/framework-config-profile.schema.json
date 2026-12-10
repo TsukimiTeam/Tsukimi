@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/FrameworkConfigProfile",
+  "$defs": {
+    "FrameworkConfigProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "framework",
+        "adapterSha256",
+        "editMode",
+        "fields"
+      ],
+      "properties": {
+        "framework": {
+          "enum": [
+            "trss",
+            "miao"
+          ]
+        },
+        "adapterSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "editMode": {
+          "const": "text"
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/FrameworkConfigField"
+          }
+        }
+      }
+    },
+    "FrameworkConfigField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "key",
+        "category",
+        "kind",
+        "description",
+        "default",
+        "value",
+        "source",
+        "valid",
+        "sensitive",
+        "activation"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "category": {
+          "enum": [
+            "logging",
+            "browser",
+            "owners",
+            "basic",
+            "groups",
+            "redis",
+            "adapter"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "log_level",
+            "nullable_integer",
+            "nullable_string",
+            "account_list",
+            "boolean",
+            "integer",
+            "port"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "default": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "enum": [
+            "override",
+            "default",
+            "missing"
+          ]
+        },
+        "valid": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sensitive": {
+          "type": "boolean"
+        },
+        "activation": {
+          "enum": [
+            "unknown",
+            "restart_required"
+          ]
+        }
+      }
+    }
+  }
+}

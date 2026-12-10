@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/DiagnosticReport",
+  "$defs": {
+    "DiagnosticReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "capturedAt",
+        "checks"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "capturedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/DiagnosticCheck"
+          }
+        }
+      }
+    },
+    "DiagnosticCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "code",
+        "confidence",
+        "evidence",
+        "suggestion"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "node",
+            "pnpm",
+            "git",
+            "redis",
+            "browser",
+            "fonts",
+            "abi",
+            "nativeModules",
+            "projectAccess",
+            "configuration",
+            "disk",
+            "port",
+            "databaseOwner",
+            "process",
+            "bridge",
+            "logs",
+            "proxy",
+            "mirrors"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "issue",
+            "unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z_]{1,63}$"
+        },
+        "confidence": {
+          "enum": [
+            "verified",
+            "observed",
+            "recorded",
+            "unknown"
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suggestion": {
+          "enum": [
+            "reviewRuntimeInventory",
+            "reviewNativeModuleCompatibility",
+            "reviewProjectAccess",
+            "reviewProjectConfiguration",
+            "reviewStorageCapacity",
+            "useAutomaticManagedDatabasePort",
+            "reviewSupervisorState",
+            "reviewBridgeConnectivity",
+            "reviewLogsLocally",
+            "reviewNetworkSettings",
+            null
+          ]
+        }
+      }
+    }
+  }
+}

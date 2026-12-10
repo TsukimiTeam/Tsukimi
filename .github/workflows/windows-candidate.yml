@@ -1,0 +1,59 @@
+name: Windows candidate
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/ci-windows.yml
+  candidate:
+    needs: checks
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4.2.0
+        with:
+          run_install: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.13'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install the pinned compiler
+        run: |
+          $pin = (Select-String rust-toolchain.toml -Pattern '^channel = "([^"]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $pin --profile minimal
+      - name: Build, inventory and package exact candidate bytes
+        env:
+          TSUKIMI_DESKTOP_UPDATE_FEED: ${{ vars.TSUKIMI_DESKTOP_UPDATE_FEED }}
+          TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY: ${{ vars.TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY }}
+        run: ./scripts/build_candidate.ps1
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: windows-candidate-${{ github.sha }}
+          path: target/release-candidate/publish/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: windows-build-evidence-${{ github.sha }}
+          path: |
+            target/release-candidate/*.json
+            target/release-candidate/*.log
+            target/release-candidate/license/
+          if-no-files-found: ignore
+          retention-days: 30

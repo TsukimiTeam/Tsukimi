@@ -1,0 +1,33 @@
+{
+  "name": "tsukimi-workspace",
+  "private": true,
+  "version": "0.0.1",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.6.0 <25",
+    "pnpm": "11.25.0"
+  },
+  "scripts": {
+    "generate": "node scripts/contracts.mjs",
+    "contracts:check": "node scripts/contracts.mjs --check",
+    "contracts:freeze": "node scripts/contracts.mjs --freeze",
+    "lint": "eslint scripts packages tests/phase01 tests/phase02 tests/phase03 tests/phase04 tests/phase05 tests/phase06 tests/phase07 tests/phase08 tests/phase09 tests/phase10 --max-warnings=0 && pnpm --filter @tsukimi/frontend lint",
+    "typecheck": "tsc -b --pretty false && pnpm --filter @tsukimi/frontend typecheck",
+    "test": "pnpm run build && node --test tests/phase01/*.test.mjs tests/phase02/*.test.mjs tests/phase03/*.test.mjs tests/phase04/*.test.mjs tests/phase05/*.test.mjs tests/phase06/*.test.mjs tests/phase07/*.test.mjs tests/phase08/*.test.mjs tests/phase10/*.test.mjs && pnpm --filter @tsukimi/frontend test",
+    "dev:mock": "node scripts/dev-mock.mjs",
+    "test:live": "node tests/phase01/sdk-live.mjs",
+    "test:browser": "node tests/phase10/browser.mjs",
+    "build": "pnpm run contracts:check && tsc -b --pretty false && node packages/manager-bridge/build.mjs --check && pnpm --filter @tsukimi/frontend build",
+    "bridge:generate": "tsc -b packages/manager-bridge && node packages/manager-bridge/build.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@seriousme/openapi-schema-validator": "2.12.0",
+    "@types/node": "24.10.1",
+    "ajv": "8.20.0",
+    "eslint": "10.16.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "license": "GPL-3.0-only"
+}

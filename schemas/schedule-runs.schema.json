@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ScheduleRunPage",
+  "$defs": {
+    "ScheduleRunPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "cursor",
+        "hasMore"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ScheduleRun"
+          }
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ScheduleRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "id",
+        "scheduleId",
+        "revision",
+        "scheduledFor",
+        "observedAt",
+        "missedOccurrences",
+        "state",
+        "taskId",
+        "skipReason",
+        "errorCode",
+        "dispatchedAt",
+        "finishedAt"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "scheduleId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scheduledFor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missedOccurrences": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "running",
+            "paused",
+            "cancel_requested",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "skipped"
+          ]
+        },
+        "taskId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "skipReason": {
+          "enum": [
+            "missed_window",
+            "catch_up_expired",
+            "instance_busy",
+            "instance_not_owned_running",
+            "instance_forgotten",
+            "platform_unsupported",
+            "task_queue_full",
+            null
+          ]
+        },
+        "errorCode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dispatchedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "finishedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

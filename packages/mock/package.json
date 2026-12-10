@@ -1,0 +1,27 @@
+{
+  "name": "@tsukimi/mock",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./handoff": {
+      "types": "./dist/handoff.d.ts",
+      "default": "./dist/handoff.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@tsukimi/sdk": "workspace:*",
+    "@tsukimi/types": "workspace:*"
+  },
+  "license": "GPL-3.0-only"
+}

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ConfigDocument",
+  "$defs": {
+    "ConfigDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "syntax",
+        "editMode",
+        "content",
+        "sha256",
+        "format",
+        "syntaxValid"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "syntax": {
+          "enum": [
+            "yaml",
+            "json",
+            "toml"
+          ]
+        },
+        "editMode": {
+          "const": "text"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "format": {
+          "$ref": "#/$defs/ConfigTextFormat"
+        },
+        "syntaxValid": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ConfigTextFormat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "encoding",
+        "utf8Bom",
+        "lineEndings"
+      ],
+      "properties": {
+        "encoding": {
+          "const": "utf-8"
+        },
+        "utf8Bom": {
+          "type": "boolean"
+        },
+        "lineEndings": {
+          "enum": [
+            "crlf",
+            "lf",
+            "cr",
+            "none",
+            "mixed"
+          ]
+        }
+      }
+    }
+  }
+}

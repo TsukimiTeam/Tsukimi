@@ -1,0 +1,104 @@
+[
+  {
+    "alias": "trss",
+    "repository": "TimeRainStarSky/Yunzai",
+    "branch": "main",
+    "commit": "d94cb7f884b13206649b48701b1a9a5d47a2e2f4",
+    "source": "https://codeload.github.com/TimeRainStarSky/Yunzai/zip/d94cb7f884b13206649b48701b1a9a5d47a2e2f4",
+    "zipBytes": 281167,
+    "zipSha256": "5d63e0b917be10730fd225fa961d5742aff72ab86362baa2a4fcede4006e68f3",
+    "zipDate": [
+      2026,
+      11,
+      1,
+      1,
+      10,
+      42
+    ]
+  },
+  {
+    "alias": "miao",
+    "repository": "yoimiya-kokomi/Miao-Yunzai",
+    "branch": "master",
+    "commit": "de0971381cc168038e740559be28cf354acf6985",
+    "source": "https://codeload.github.com/yoimiya-kokomi/Miao-Yunzai/zip/de0971381cc168038e740559be28cf354acf6985",
+    "zipBytes": 22041196,
+    "zipSha256": "65ee63771a3359ea9f34e269feedd601fb7016a3bb1deec87c852a36bde097a7",
+    "zipDate": [
+      2026,
+      11,
+      23,
+      8,
+      34,
+      24
+    ]
+  },
+  {
+    "alias": "guoba",
+    "repository": "guoba-yunzai/guoba-plugin",
+    "branch": "master",
+    "commit": "eab9cb27c0a4af105307568a84fee33ba6413b95",
+    "source": "https://codeload.github.com/guoba-yunzai/guoba-plugin/zip/eab9cb27c0a4af105307568a84fee33ba6413b95",
+    "zipBytes": 6293864,
+    "zipSha256": "138a48512263fbb8cb4cbb4a8776fb20cd4531f1bba81dde21212717cc3e804a",
+    "zipDate": [
+      2026,
+      6,
+      28,
+      23,
+      49,
+      14
+    ]
+  },
+  {
+    "alias": "trss-guoba",
+    "repository": "TimeRainStarSky/Yunzai-Guoba-Plugin",
+    "branch": "master",
+    "commit": "22f78a71b1d7ed2542be76aa464d3b42fc0f8bed",
+    "source": "https://codeload.github.com/TimeRainStarSky/Yunzai-Guoba-Plugin/zip/22f78a71b1d7ed2542be76aa464d3b42fc0f8bed",
+    "zipBytes": 5977764,
+    "zipSha256": "6f056d387d6847d5ef1d1bbc4564a475d30cc29eeabf9401f34207f670dde488",
+    "zipDate": [
+      2024,
+      8,
+      26,
+      4,
+      56,
+      20
+    ]
+  },
+  {
+    "alias": "icqq",
+    "repository": "TimeRainStarSky/Yunzai-ICQQ-Plugin",
+    "branch": "main",
+    "commit": "27e1e430beb8157b81db007347ed278e4d63e920",
+    "source": "https://codeload.github.com/TimeRainStarSky/Yunzai-ICQQ-Plugin/zip/27e1e430beb8157b81db007347ed278e4d63e920",
+    "zipBytes": 20384,
+    "zipSha256": "533396c6482915f54e863a2a798f6421f01dd4360b65ebf41ef6904fc6728f8a",
+    "zipDate": [
+      2026,
+      10,
+      6,
+      5,
+      22,
+      2
+    ]
+  },
+  {
+    "alias": "qqbot",
+    "repository": "TimeRainStarSky/Yunzai-QQBot-Plugin",
+    "branch": "main",
+    "commit": "8aafca2d1db32d97271503b0c1d3265d99312f2e",
+    "source": "https://codeload.github.com/TimeRainStarSky/Yunzai-QQBot-Plugin/zip/8aafca2d1db32d97271503b0c1d3265d99312f2e",
+    "zipBytes": 12451,
+    "zipSha256": "e4ba837edd6cd4088eb90f7da17f84170f4d1e04de76ae008f3d50ccc37bfa4c",
+    "zipDate": [
+      2026,
+      12,
+      4,
+      0,
+      17,
+      32
+    ]
+  }
+]

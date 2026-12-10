@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/InstanceIsolation",
+  "$defs": {
+    "InstanceIsolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "policy",
+        "status",
+        "capabilities"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy": {
+          "$ref": "#/$defs/IsolationPolicy"
+        },
+        "status": {
+          "enum": [
+            "normal",
+            "blocked",
+            "ready"
+          ]
+        },
+        "capabilities": {
+          "$ref": "#/$defs/IsolationCapabilities"
+        }
+      }
+    },
+    "IsolationCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policyVersion",
+        "platform",
+        "architecture",
+        "backend",
+        "state",
+        "available",
+        "requirements",
+        "reason",
+        "systemChanges",
+        "networkDefaults"
+      ],
+      "properties": {
+        "policyVersion": {
+          "const": 1
+        },
+        "platform": {
+          "type": "string"
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "backend": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "blocked",
+            "available"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemChanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "networkDefaults": {
+          "$ref": "#/$defs/IsolationNetworkPolicy"
+        }
+      }
+    },
+    "IsolationNetworkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "internet",
+        "lan",
+        "host",
+        "inbound"
+      ],
+      "properties": {
+        "internet": {
+          "type": "boolean"
+        },
+        "lan": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/NetworkEndpoint"
+          }
+        },
+        "host": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/NetworkEndpoint"
+          }
+        },
+        "inbound": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/PortMapping"
+          }
+        }
+      }
+    },
+    "PortMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "listenAddress",
+        "protocol",
+        "hostPort",
+        "guestPort"
+      ],
+      "properties": {
+        "listenAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45
+        },
+        "protocol": {
+          "enum": [
+            "tcp",
+            "udp"
+          ]
+        },
+        "hostPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "guestPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "NetworkEndpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "protocol",
+        "port"
+      ],
+      "properties": {
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45
+        },
+        "protocol": {
+          "enum": [
+            "tcp",
+            "udp"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "IsolationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "network",
+        "directories"
+      ],
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ExecutionMode"
+        },
+        "network": {
+          "$ref": "#/$defs/IsolationNetworkPolicy"
+        },
+        "directories": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/DirectoryGrant"
+          }
+        }
+      }
+    },
+    "DirectoryGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "writable": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "ExecutionMode": {
+      "enum": [
+        "normal",
+        "isolated"
+      ]
+    }
+  }
+}

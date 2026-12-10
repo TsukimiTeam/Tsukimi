@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/Event",
+  "$defs": {
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "timestamp",
+        "type",
+        "hostId",
+        "instanceId",
+        "taskId",
+        "data"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "enum": [
+            "settings.updated",
+            "instance.registered",
+            "task.pending",
+            "task.running",
+            "task.progress",
+            "task.cancel_requested",
+            "task.succeeded",
+            "task.failed",
+            "task.cancelled",
+            "task.interrupted",
+            "runtime.updated",
+            "runtime.removed",
+            "runtime.bindings.updated",
+            "network.settings.updated",
+            "instance.configuration",
+            "instance.terminalInput",
+            "instance.fileEdited",
+            "instance.imported",
+            "instance.forgotten",
+            "instance.logStorageFailed",
+            "instance.logTailLost",
+            "instance.ownerInterrupted",
+            "instance.stopRequested",
+            "instance.starting",
+            "instance.started",
+            "instance.startFailed",
+            "instance.exited",
+            "instance.stopped",
+            "instance.bridgeConfigured",
+            "instance.bridgeConnectivity",
+            "instance.configEdited",
+            "instance.guobaGrant",
+            "instance.guobaSaved",
+            "plugin.protectionChanged",
+            "instance.pluginChanged",
+            "instance.dependenciesChanged",
+            "instance.diagnosticRepair",
+            "instance.sqliteBackedUp",
+            "instance.sqliteRestored",
+            "instance.scheduleConfigured",
+            "instance.redisWriteReserved",
+            "instance.snapshotCreated",
+            "instance.snapshotRestored",
+            "instance.migrationExported",
+            "instance.migrationImported",
+            "instance.migrationActivated",
+            "instance.isolationChanged"
+          ]
+        },
+        "hostId": {
+          "anyOf": [
+            {
+              "const": "local"
+            },
+            {
+              "$ref": "#/$defs/RemoteHostId"
+            }
+          ]
+        },
+        "instanceId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "taskId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      }
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "RemoteHostId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    }
+  }
+}

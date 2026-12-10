@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/NetworkConfiguration",
+  "$defs": {
+    "NetworkConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manager",
+        "runtime"
+      ],
+      "properties": {
+        "manager": {
+          "$ref": "#/$defs/NetworkSettings"
+        },
+        "runtime": {
+          "$ref": "#/$defs/NetworkSettings"
+        }
+      },
+      "description": "Manager downloads and robot/runtime process policy are separate. Persisting this object does not mutate system proxy, Git remote/config or npm global configuration."
+    },
+    "NetworkSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proxy",
+        "sourcePolicy"
+      ],
+      "properties": {
+        "proxy": {
+          "$ref": "#/$defs/ProxySettings"
+        },
+        "sourcePolicy": {
+          "$ref": "#/$defs/NetworkSourcePolicy"
+        },
+        "sourceProxies": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/NetworkSource"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ProxySettings"
+          },
+          "default": {}
+        },
+        "sourcePolicies": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/NetworkSource"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/NetworkSourcePolicy"
+          },
+          "default": {}
+        },
+        "githubInstallRelay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GithubInstallRelay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Local-only manager installation relay. Omit to preserve; null to clear."
+        },
+        "sourceOverrides": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/NetworkSource"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/$defs/NetworkSourceOverride"
+            }
+          },
+          "default": {},
+          "description": "At most eight configured complete artifact URLs per source category; empty lists clear that category. The verified manifest still supplies expected size and digest."
+        }
+      }
+    },
+    "NetworkSourceOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "kind"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]://[^/?#@\\s]+(?:/[^?#\\s]*)?$",
+          "description": "Complete HTTPS artifact URL, no userinfo, query or fragment. Server and Mock also parse the URL and enforce at most 8192 UTF-8 bytes. It is not a URL template or arbitrary RPC target."
+        },
+        "kind": {
+          "enum": [
+            "mirror",
+            "custom"
+          ]
+        }
+      }
+    },
+    "NetworkSource": {
+      "enum": [
+        "node",
+        "npm",
+        "github",
+        "git",
+        "browser",
+        "valkey",
+        "redis",
+        "addon",
+        "bridge",
+        "manager"
+      ]
+    },
+    "GithubInstallRelay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefix"
+      ],
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "address": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 45,
+          "description": "Private IP explicitly bound to the TLS hostname."
+        }
+      }
+    },
+    "NetworkSourcePolicy": {
+      "enum": [
+        "officialFirst",
+        "mirrorFirst",
+        "auto",
+        "custom"
+      ],
+      "description": "Orders verified provider sources and configured mirror/custom artifact URLs. Overrides cannot claim official provenance or change trusted digest, size or TLS requirements."
+    },
+    "ProxySettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "auto",
+            "system",
+            "manual",
+            "direct"
+          ]
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProxyEndpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "manual"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "required": [
+              "endpoint"
+            ],
+            "properties": {
+              "endpoint": {
+                "$ref": "#/$defs/ProxyEndpoint"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "endpoint": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ProxyEndpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?|[Ss][Oo][Cc][Kk][Ss]5[Hh]?)://[^/?#@]+/?$",
+          "description": "HTTP(S)/SOCKS5(h) origin only, no userinfo, query, fragment or path. Server and Mock also parse the URL and enforce at most 2048 UTF-8 bytes."
+        },
+        "credentialId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Reference to separately stored credentials, never an inline password. Null/omitted means unauthenticated proxy; an unavailable credential causes a real failure."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "vmrun": "C:\\Program Files (x86)\\VMware\\VMware Workstation\\vmrun.exe",
+  "vmx": "D:\\TestVMs\\Windows 11 x64\\Windows 11 x64.vmx",
+  "vmName": "Windows 11 x64",
+  "guestUuid": "REPLACE-WITH-DISCOVERED-SMBIOS-UUID",
+  "snapshot": "Clean-Windows",
+  "guestUser": "TsukimiTester",
+  "guestRoot": "C:\\Tsukimi-Test",
+  "evidenceRoot": "target/r5/vmware",
+  "transport": "manual",
+  "timeoutSeconds": 20
+}

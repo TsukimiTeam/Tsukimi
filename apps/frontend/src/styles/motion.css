@@ -1,0 +1,25 @@
+.route-viewport { min-height: 100%; }
+.page-enter-active { transition: opacity 180ms var(--ease-standard), transform 180ms var(--ease-standard); }
+.page-leave-active { transition: opacity 90ms var(--ease-standard); pointer-events: none; }
+.page-enter-from { opacity: 0; transform: translateY(6px); }
+.page-leave-to { opacity: 0; }
+.dialog-enter-active, .dialog-leave-active { transition: opacity 160ms var(--ease-standard); }
+.dialog-enter-active .modal-card, .dialog-enter-active .palette-card,
+.dialog-leave-active .modal-card, .dialog-leave-active .palette-card { transition: transform 160ms var(--ease-standard); }
+.dialog-enter-from, .dialog-leave-to, .drawer-enter-from, .drawer-leave-to { opacity: 0; }
+.dialog-enter-from .modal-card, .dialog-enter-from .palette-card,
+.dialog-leave-to .modal-card, .dialog-leave-to .palette-card { transform: translateY(8px) scale(.99); }
+.drawer-enter-active, .drawer-leave-active { transition: opacity 220ms var(--ease-standard); }
+.drawer-enter-active .drawer-panel, .drawer-leave-active .drawer-panel { transition: transform 220ms var(--ease-standard); }
+.drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: translateX(24px); }
+.dialog-leave-active, .drawer-leave-active { pointer-events: none; }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-from, .dialog-enter-from .modal-card, .dialog-enter-from .palette-card,
+  .drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: none; }
+}

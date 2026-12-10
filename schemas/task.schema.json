@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/Task",
+  "$defs": {
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "index",
+        "kind",
+        "state",
+        "attempt",
+        "retryOf",
+        "resource",
+        "progress",
+        "createdAt",
+        "updatedAt",
+        "result",
+        "error"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "probe.sha256",
+            "runtime.install",
+            "runtime.import",
+            "runtime.health",
+            "runtime.repair",
+            "runtime.uninstall",
+            "runtime.export",
+            "runtime.register",
+            "network.probe",
+            "market.sync",
+            "market.resolve",
+            "instance.protection",
+            "instance.marketPluginPlan",
+            "instance.marketPluginApply",
+            "instance.inspect",
+            "instance.import",
+            "instance.plan",
+            "instance.install",
+            "instance.start",
+            "instance.stop",
+            "instance.restart",
+            "instance.forget",
+            "instance.autoStart",
+            "instance.configEdit",
+            "instance.guobaSave",
+            "instance.pluginScan",
+            "instance.pluginPlan",
+            "instance.pluginApply",
+            "instance.dependencyPlan",
+            "instance.dependencyApply",
+            "instance.sqliteBackup",
+            "instance.sqliteRestore",
+            "instance.scheduledRestart",
+            "instance.scheduledSqliteBackup",
+            "instance.snapshotCreate",
+            "instance.snapshotRestore",
+            "instance.migrationExport",
+            "instance.migrationImport"
+          ]
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "running",
+            "paused",
+            "cancel_requested",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retryOf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "completed",
+            "total",
+            "unit"
+          ],
+          "properties": {
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unit": {
+              "enum": [
+                "blocks",
+                "bytes",
+                "items"
+              ]
+            },
+            "stage": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "totalBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "speedBytesPerSecond": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "etaSeconds": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "description": "Probe retains completed/total/unit=blocks. Runtime/network tasks add observed stage and byte counters. Null or absent totals, speed and ETA mean unknown, never a fabricated percentage. Stage may restart for verification or a new artifact."
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "properties": {
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
+            }
+          ],
+          "description": "Operation-specific committed result; describes only actions actually completed. taskId acceptance is not installation or start success. instance.* results and errors are local-only and excluded from nonlocal lists/snapshots; direct reads or action replay are not authorized through HTTP."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "detail": {
+                  "$ref": "#/$defs/JsonValue"
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "diagnostics": {
+                  "$ref": "#/$defs/JsonValue"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    }
+  }
+}

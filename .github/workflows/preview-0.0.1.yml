@@ -1,0 +1,93 @@
+name: Publish 0.0.1 tester preview
+on:
+  push:
+    tags: ['v0.0.1']
+permissions:
+  contents: read
+concurrency:
+  group: tsukimi-preview-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.repository == 'TsukimiTeam/Tsukim'
+    uses: ./.github/workflows/ci-windows.yml
+  candidate:
+    needs: checks
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4.2.0
+        with:
+          run_install: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.13'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install pinned Rust
+        run: |
+          $pin = (Select-String rust-toolchain.toml -Pattern '^channel = "([0-9.]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $pin --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the unsigned tester candidate
+        env:
+          TSUKIMI_DESKTOP_UPDATE_FEED: ''
+          TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY: ''
+        run: ./scripts/build_candidate.ps1
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: tsukimi-0.0.1-windows-x64-preview
+          path: target/release-candidate/publish/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: tsukimi-0.0.1-build-evidence
+          path: |
+            target/release-candidate/*.json
+            target/release-candidate/*.log
+            target/release-candidate/license/
+          if-no-files-found: ignore
+          retention-days: 30
+  publish:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: tsukimi-0.0.1-windows-x64-preview
+          path: candidate
+      - run: node scripts/release.mjs verify-preview candidate "$GITHUB_SHA"
+      - name: Publish as a GitHub prerelease for testers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: TsukimiTeam/Tsukim
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.0.1 >/dev/null 2>&1; then
+            echo 'v0.0.1 already exists; refusing to overwrite tester downloads.' >&2
+            exit 1
+          fi
+          gh release create v0.0.1 --verify-tag --draft --prerelease --title 'Tsukimi 0.0.1 Preview' --notes-file .github/release-notes/0.0.1-preview.md
+          gh release upload v0.0.1 candidate/*
+          gh release edit v0.0.1 --draft=false --prerelease --latest=false

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-08",
+  "adapters": [
+    {
+      "id": "qq:onebot_v11",
+      "framework": "trss",
+      "name": "OneBot v11",
+      "source": { "repository": "https://github.com/TimeRainStarSky/Yunzai", "commit": "d94cb7f884b13206649b48701b1a9a5d47a2e2f4", "path": "plugins/adapter/OneBotv11.js", "licenseEvidence": "GNU GPL v3 text in the framework root" },
+      "installation": { "type": "framework_bundled", "runtimeIndicator": "Bot.adapter contains name OneBotv11 with id QQ" },
+      "connection": { "source": "Authenticated upstream adapter registration, open upstream WebSocket and matching get_login_info.user_id", "unobservableState": "unknown" },
+      "configuration": { "status": "external", "schema": null, "reason": "The external OneBot implementation owns its credentials and login configuration" },
+      "operations": { "observe": "available", "login": "unsupported", "scan": "unsupported", "verify": "unsupported", "configureSigning": "unsupported", "logout": "unsupported", "reconnect": "unsupported" },
+      "redistributionAllowed": false
+    },
+    {
+      "id": "qq:icqq",
+      "framework": "trss",
+      "name": "TRSS ICQQ Plugin",
+      "source": { "repository": "https://github.com/TimeRainStarSky/Yunzai-ICQQ-Plugin", "commit": "27e1e430beb8157b81db007347ed278e4d63e920", "path": "index.js", "licenseEvidence": "No declared root license in the reviewed archive" },
+      "installation": { "type": "optional_upstream_plugin", "runtimeIndicator": "Bot.adapter contains name ICQQ with id QQ" },
+      "connection": { "source": "Upstream ICQQ client isOnline when present; no private client bootstrap", "unobservableState": "unknown" },
+      "configuration": { "status": "unsupported", "schema": null, "reason": "Only read-only observation is supported; adapter login and signing configuration cannot be safely exposed" },
+      "operations": { "observe": "available", "login": "unsupported", "scan": "unsupported", "verify": "unsupported", "configureSigning": "unsupported", "logout": "unsupported", "reconnect": "unsupported" },
+      "redistributionAllowed": false
+    },
+    {
+      "id": "qq:qqbot",
+      "framework": "trss",
+      "name": "TRSS QQBot Plugin",
+      "source": { "repository": "https://github.com/TimeRainStarSky/Yunzai-QQBot-Plugin", "commit": "8aafca2d1db32d97271503b0c1d3265d99312f2e", "path": "index.js", "licenseEvidence": "No declared root license in the reviewed archive; SDK separate" },
+      "installation": { "type": "optional_upstream_plugin", "runtimeIndicator": "Bot.adapter contains name QQBot with id QQBot" },
+      "connection": { "source": "Public profile fields only; gateway/webhook readiness is not uniformly observable", "unobservableState": "unknown" },
+      "configuration": { "status": "unsupported", "schema": null, "reason": "Bridge does not read or persist upstream credential configuration" },
+      "operations": { "observe": "available", "login": "unsupported", "scan": "unsupported", "verify": "unsupported", "configureSigning": "unsupported", "logout": "unsupported", "reconnect": "unsupported" },
+      "redistributionAllowed": false
+    },
+    {
+      "id": "qq:icqq",
+      "framework": "miao",
+      "name": "Miao built-in ICQQ",
+      "source": { "repository": "https://github.com/yoimiya-kokomi/Miao-Yunzai", "commit": "de0971381cc168038e740559be28cf354acf6985", "path": "lib/bot.js", "licenseEvidence": "GNU GPL v3 text in the framework root; npm client separate" },
+      "installation": { "type": "framework_bundled", "runtimeIndicator": "Yunzai extends the configured ICQQ Client; launch requires installed icqq dependency" },
+      "connection": { "source": "Client.isOnline only outside skip_login; upstream placeholder is never an account", "unobservableState": "unknown" },
+      "configuration": { "status": "read_only", "schema": { "type": "object", "additionalProperties": false, "properties": { "skip_login": { "type": "boolean" } } }, "reason": "Reviewed non-sensitive field only; no read/write login configuration API" },
+      "operations": { "observe": "available", "login": "unsupported", "scan": "unsupported", "verify": "unsupported", "configureSigning": "unsupported", "logout": "unsupported", "reconnect": "unsupported" },
+      "redistributionAllowed": false
+    }
+  ]
+}

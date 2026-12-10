@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/InstanceConfiguration",
+  "$defs": {
+    "InstanceConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "notes",
+        "icon",
+        "inheritEnvironment",
+        "environment",
+        "entrypoint",
+        "arguments",
+        "cwd",
+        "database",
+        "restart",
+        "logs",
+        "terminal",
+        "bridgeRequested"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2048,
+          "not": {
+            "pattern": "\\u0000"
+          }
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256,
+          "not": {
+            "type": "string",
+            "pattern": "[\\u0000-\\u001f\\u007f-\\u009f]"
+          }
+        },
+        "inheritEnvironment": {
+          "type": "boolean",
+          "description": "When enabled, only allowlisted ordinary variables are inherited by the child, not the full parent environment."
+        },
+        "environment": {
+          "$ref": "#/$defs/InstanceEnvironment"
+        },
+        "entrypoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectRelativePath",
+              "type": "string",
+              "pattern": "\\.(?:js|mjs|cjs)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arguments": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "not": {
+              "pattern": "\\u0000"
+            }
+          }
+        },
+        "cwd": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectRelativePath"
+            },
+            {
+              "const": "."
+            }
+          ]
+        },
+        "database": {
+          "$ref": "#/$defs/InstanceDatabase"
+        },
+        "restart": {
+          "$ref": "#/$defs/RestartPolicy"
+        },
+        "logs": {
+          "$ref": "#/$defs/LogPolicy"
+        },
+        "terminal": {
+          "$ref": "#/$defs/TerminalSize"
+        },
+        "bridgeRequested": {
+          "type": "boolean",
+          "description": "True is not an install flag in Phase 03; saving true returns BRIDGE_NOT_AVAILABLE."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "entrypoint": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "cwd": {
+                "const": "."
+              }
+            }
+          }
+        }
+      ],
+      "description": "Local configuration; notes (2048), icon (256) and argument (1024) size bounds are UTF-8 bytes on the service and Mock. A custom entrypoint is a project-relative JavaScript file, never a shell or external executable. Managed runtime isolation is not a security sandbox."
+    },
+    "TerminalSize": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 500
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 200
+        }
+      }
+    },
+    "LogPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxBytes",
+        "maxRows"
+      ],
+      "properties": {
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 65536,
+          "maximum": 67108864
+        },
+        "maxRows": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 100000
+        }
+      }
+    },
+    "RestartPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "maxAttempts",
+        "windowSeconds",
+        "baseDelayMs",
+        "maxDelayMs",
+        "stopTimeoutMs"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "windowSeconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600
+        },
+        "baseDelayMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 60000
+        },
+        "maxDelayMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 300000
+        },
+        "stopTimeoutMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 30000
+        }
+      },
+      "description": "Opt-in bounded exponential crash retry within a sliding window; maxDelayMs must not be smaller than baseDelayMs. Manual stop intent supersedes automatic retries."
+    },
+    "InstanceDatabase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "host",
+        "port"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "disabled",
+            "managed",
+            "external"
+          ]
+        },
+        "host": {
+          "const": "127.0.0.1"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "external"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "port": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      ],
+      "description": "Loopback only. Managed mode owns a private authenticated database; port zero requests allocation. External mode requires an explicit port and is not stopped by Tsukimi. Credentials are not part of this configuration."
+    },
+    "ProjectRelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^[^/\\\\:\\u0000-\\u001f\\u007f-\\u009f]+(?:/[^/\\\\:\\u0000-\\u001f\\u007f-\\u009f]+)*$",
+      "not": {
+        "pattern": "[. ](?:/|$)"
+      },
+      "description": "Project-relative ordinary path with forward slash separators, no traversal, empty components, backslashes, colon, control characters or trailing dots/spaces. Server and Mock also enforce the 2048 UTF-8 byte bound. Native path identity checks cannot be replaced by this Schema."
+    },
+    "InstanceEnvironment": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 2048,
+        "not": {
+          "pattern": "\\u0000"
+        }
+      },
+      "description": "Ordinary child-only overrides, at most 2048 UTF-8 bytes per value. The service and development Mock reject executable search paths, reserved tool/manager variables and credential-like keys, irrespective of case. Never include credentials."
+    }
+  }
+}

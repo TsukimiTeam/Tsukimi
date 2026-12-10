@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/RuntimeBindings",
+  "$defs": {
+    "RuntimeBindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bindings",
+        "effectiveBindings"
+      ],
+      "properties": {
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeBinding"
+          }
+        },
+        "effectiveBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeBinding"
+          }
+        }
+      }
+    },
+    "RuntimeBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "runtimeId"
+      ],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/ManifestProvider"
+        },
+        "runtimeId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        }
+      }
+    },
+    "ManifestProvider": {
+      "enum": [
+        "node",
+        "git",
+        "pnpm",
+        "redis_windows",
+        "valkey",
+        "browser",
+        "fonts",
+        "ffmpeg"
+      ],
+      "description": "Fixed runtime library provider IDs. Catalog redis_windows refers to the required redis-windows community build; catalog presence is not native platform support."
+    }
+  }
+}

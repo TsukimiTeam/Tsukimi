@@ -1,0 +1,219 @@
+name: Windows native verification and test candidates
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_nsis:
+        description: 'Build an unsigned current-user NSIS test installer'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4.2.0
+        with:
+          run_install: false
+      - name: Confirm native target and pinned tools
+        run: |
+          $rust = rustc -vV
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rust
+          $channel = python -B -X utf8 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($rust -notcontains 'host: x86_64-pc-windows-msvc' -or $rust -notcontains "release: $channel") {
+            throw 'Expected the repository-pinned native Windows x64 toolchain'
+          }
+          $nodeVersion = node --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pnpmVersion = pnpm --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          if ($nodeVersion -ne ('v' + (Get-Content -LiteralPath '.node-version' -Raw).Trim()) -or
+              "pnpm@$pnpmVersion" -ne $package.packageManager) {
+            throw 'Expected the repository-pinned Node and pnpm versions'
+          }
+          Write-Output "Node $nodeVersion; pnpm $pnpmVersion"
+          python --version
+      - name: Install locked JavaScript dependencies without scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm contracts:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Main Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Main Rust lint
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Main Rust tests
+        run: cargo test --locked --workspace --all-features
+      - name: Main Rust build with default features
+        run: cargo build --locked --workspace
+      - name: Desktop Rust formatting
+        run: cargo fmt --manifest-path apps/desktop/Cargo.toml --all -- --check
+      - name: Desktop Rust lint
+        run: cargo clippy --locked --manifest-path apps/desktop/Cargo.toml --all-targets --all-features -- -D warnings
+      - name: Desktop Rust tests
+        run: cargo test --locked --manifest-path apps/desktop/Cargo.toml --all-features
+      - name: Desktop Rust build with default features
+        run: cargo build --locked --manifest-path apps/desktop/Cargo.toml
+      - name: Build and audit independent Headless PE
+        run: |
+          cargo build --locked -p tsukimi-server --no-default-features --features headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -X utf8 tests/phase01/headless_deps.py --bin 'target/debug/tsukimi-server.exe'
+      - name: Real Headless loopback authentication without Node
+        run: python -B -X utf8 tests/phase07/headless_smoke.py --server 'target/debug/tsukimi-server.exe'
+      - name: Chromium against the actual embedded frontend
+        run: |
+          pnpm --dir tests/phase02/puppeteer-driver install --ignore-workspace --frozen-lockfile --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+          if (-not (Test-Path -LiteralPath $edge -PathType Leaf)) { throw 'This native runner must provide Edge' }
+          pnpm test:browser 'target/debug/tsukimi-server.exe' $edge
+      - name: Real Ed25519 verification against the built PE
+        run: |
+          $env:TSUKIMI_MANAGER_TEST_ARTIFACT = (Resolve-Path -LiteralPath 'target/debug/tsukimi-server.exe' -ErrorAction Stop).Path
+          cargo test --locked -p tsukimi-cli --test manager_update -- --nocapture
+      - name: Real Desktop Rust connector against two loopback HTTPS owners
+        run: |
+          $openssl = (Get-Command openssl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $openssl) {
+            $gitCore = git --exec-path
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $gitRoot = (Get-Item -LiteralPath $gitCore).Parent.Parent.Parent.FullName
+            $openssl = Join-Path $gitRoot 'usr/bin/openssl.exe'
+          }
+          if (-not (Test-Path -LiteralPath $openssl -PathType Leaf)) {
+            throw 'An existing Windows OpenSSL is required for the private TLS fixture; no installer is run'
+          }
+          & $openssl version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $messages = cargo test --locked --manifest-path apps/desktop/Cargo.toml --all-features --bin tsukimi-desktop --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testBinaries = @($messages | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'tsukimi-desktop' -and $_.profile.test -and $_.executable } |
+            Select-Object -ExpandProperty executable)
+          if ($testBinaries.Count -ne 1) { throw 'Expected one native desktop test executable' }
+          python -B -X utf8 tests/phase07/desktop_remote_native.py --server 'target/debug/tsukimi-server.exe' --test-binary $testBinaries[0] --openssl $openssl
+      - name: Build matching optimized Windows portable binaries
+        run: |
+          pwsh -NoProfile -File scripts/build_windows_release.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -X utf8 scripts/release_scan.py --root . --output "$env:RUNNER_TEMP/windows-release-scan.json" `
+            'apps/desktop/target/x86_64-pc-windows-msvc/release/tsukimi-desktop.exe' `
+            'target/x86_64-pc-windows-msvc/release/tsukimi-daemon.exe' `
+            'target/x86_64-pc-windows-msvc/release/tsukimi-server.exe'
+          exit $LASTEXITCODE
+      - name: Create and verify unsigned portable ZIP
+        id: portable
+        run: |
+          $env:TSUKIMI_PORTABLE_STAGE = Join-Path $env:RUNNER_TEMP ('tsukimi-phase07-' + [Guid]::NewGuid().ToString('N'))
+          @'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import runpy
+
+          packager = runpy.run_path('apps/desktop/scripts/package_windows.py')
+          staging = Path(os.environ['TSUKIMI_PORTABLE_STAGE']).absolute()
+          staging.mkdir(exist_ok=False)
+          version = packager['VERSION']
+          archive = staging / f'tsukimi-{version}-windows-x64-portable-test.zip'
+          desktop = Path('apps/desktop/target/x86_64-pc-windows-msvc/release') / packager['DESKTOP']
+          daemon = Path('target/x86_64-pc-windows-msvc/release') / packager['DAEMON']
+          inventory = packager['package'](desktop, daemon, archive)
+          with archive.open('rb') as stream:
+              observed = hashlib.file_digest(stream, 'sha256').hexdigest()
+              stream.seek(0)
+              members = packager['checked_payloads'](stream)
+          if observed != inventory['archiveSha256'] or inventory['testOnly'] is not True:
+              raise RuntimeError('Unsigned portable archive checksum or test-only marker did not match')
+          for image in (desktop, daemon):
+              with image.open('rb') as stream:
+                  if hashlib.file_digest(stream, 'sha256').hexdigest() != hashlib.sha256(members[image.name]).hexdigest():
+                      raise RuntimeError('Portable member differs from the native build output')
+          archive.with_suffix('.zip.sha256').write_text(f'{observed}  {archive.name}\n', encoding='ascii', newline='\n')
+          print(json.dumps(inventory, sort_keys=True))
+          '@ | python -B -X utf8 -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "directory=$env:TSUKIMI_PORTABLE_STAGE" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: tsukimi-windows-x64-portable-unsigned-test-only
+          path: ${{ steps.portable.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Bundle with pinned Windows installer tools
+        if: inputs.bundle_nsis
+        id: nsis
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $downloads = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ('tsukimi-nsis-tools-' + [Guid]::NewGuid().ToString('N')))
+          $sources = [ordered]@{
+            'cli-2.13.0.tgz' = 'https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.0.tgz'
+            'tauri-apps-cli-win32-x64-msvc-2.13.0.tgz' = 'https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.0.tgz'
+            'nsis-3.13.zip' = 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip'
+            'nsis_tauri_utils.zip' = 'https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip'
+          }
+          foreach ($source in $sources.GetEnumerator()) {
+            Invoke-WebRequest -Uri $source.Value -MaximumRedirection 5 -TimeoutSec 45 -OutFile (Join-Path $downloads.FullName $source.Key)
+          }
+          $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          $stage = Join-Path 'apps/desktop/target' ('nsis-' + [Guid]::NewGuid().ToString('N'))
+          $record = python -B -X utf8 apps/desktop/scripts/stage_windows_nsis.py `
+            --downloads $downloads.FullName --desktop 'apps/desktop/target/x86_64-pc-windows-msvc/release/tsukimi-desktop.exe' `
+            --daemon 'target/x86_64-pc-windows-msvc/release/tsukimi-daemon.exe' --output $stage --bundle-with-node $node
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $inventory = $record | ConvertFrom-Json
+          $installer = Get-Item -LiteralPath $inventory.installer.path
+          $observed = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($observed -cne $inventory.installer.sha256 -or $installer.Length -ne $inventory.installer.bytes -or $inventory.testOnly -ne $true) {
+            throw 'Unsigned installer does not match the staging inventory'
+          }
+          "$observed  $($installer.Name)" | Set-Content -LiteralPath "$($installer.FullName).sha256" -Encoding utf8NoBOM
+          $record | Set-Content -LiteralPath (Join-Path $installer.DirectoryName 'inventory.json') -Encoding utf8NoBOM
+          "directory=$($installer.DirectoryName)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4.6.2
+        if: inputs.bundle_nsis
+        with:
+          name: tsukimi-windows-x64-nsis-unsigned-test-only
+          path: ${{ steps.nsis.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record interactive-only acceptance boundary
+        if: always()
+        run: |
+          @'
+          ### Interactive checks are not run by this job
+
+          The loopback tests exercise native Headless and desktop Rust code, not a WebView window or Windows installer.
+          No NSIS installer, WebView2, service, or system runtime is installed. An unsigned test ZIP and, on request, an unsigned NSIS test installer are eligible for upload; there is no signing or Release step.
+
+          For a manual GUI check, use an authorized interactive Windows x64 session with WebView2 already installed. Follow `apps/desktop/WINDOWS.md` and run:
+
+          ```powershell
+          python -B -X utf8 apps/desktop/tests/portable-smoke.py $archive --sha256 $checksum
+          ```
+
+          `$archive` is the verified test ZIP and `$checksum` is the expected digest from the paired `.zip.sha256`. Tray, activation, native confirmation, migration and NSIS install/uninstall must not be inferred from this job.
+          '@ >> $env:GITHUB_STEP_SUMMARY

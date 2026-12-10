@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { TsukimiClient, HttpTransport } from "../../packages/sdk/dist/index.js";
+
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+const fixture = JSON.parse(input);
+const { credential } = fixture;
+assert.match(fixture.origin, /^https:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/);
+assert.match(fixture.hostId, /^[a-f0-9]{32}$/);
+const sdk = new TsukimiClient(new HttpTransport({ baseUrl: fixture.origin, origin: fixture.origin }));
+await assert.rejects(sdk.remoteSnapshot(), /Negotiate/);
+assert.equal((await sdk.login({ username: "operator", password: credential })).role, "operator");
+const host = await sdk.remoteHost();
+assert.equal(host.hostId, fixture.hostId);
+const snapshot = await sdk.remoteSnapshot();
+assert.equal(snapshot.hostId, host.hostId);
+assert.deepEqual(snapshot.items.map((item) => item.id), [fixture.instanceId]);
+assert.equal((await sdk.remoteEvents({ after: snapshot.cursor })).hostId, host.hostId);
+const tree = await sdk.listRemoteProjectDirectory(fixture.instanceId, { path: "月见资料" }, randomUUID());
+assert.equal(tree.hostId, host.hostId);
+assert.deepEqual(tree.listing.entries, [{ name: "readme.txt", kind: "file" }]);
+await sdk.logout({});
+await assert.rejects(sdk.remoteHost(), (error) => error.status === 401);
+console.log(JSON.stringify({ check: "live_https_sdk", verified_tls: true, authenticated_host_projection: true, remote_files: true }));

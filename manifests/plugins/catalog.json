@@ -1,0 +1,102 @@
+[
+  {
+    "id": "guoba-plugin",
+    "name": "Guoba-Plugin",
+    "directory": "Guoba-Plugin",
+    "repository": "https://github.com/guoba-yunzai/guoba-plugin.git",
+    "frameworks": ["miao"],
+    "license": "GPL-3.0-or-later",
+    "category": "configuration",
+    "checkoutAvailable": true,
+    "reason": null,
+    "reviewedOn": "2026-12-08",
+    "redistributionAllowed": false,
+    "versions": [
+      {
+        "commit": "eab9cb27c0a4af105307568a84fee33ba6413b95",
+        "tree": "899eb355c58a5f5ed2704cd339d88d9fb8bb4219",
+        "version": "1.4.2",
+        "dependencies": {"express":"^5.2.1","jsonwebtoken":"^9.0.3","multer":"2.1.1"},
+        "lifecycleScripts": [],
+        "licenseBlob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+      }
+    ]
+  },
+  {
+    "id": "planet-plugin",
+    "name": "planet-plugin",
+    "directory": "planet-plugin",
+    "repository": "https://github.com/wq154/planet-plugin.git",
+    "frameworks": ["miao", "trss"],
+    "license": "MIT",
+    "category": "game-reference",
+    "checkoutAvailable": true,
+    "reason": null,
+    "reviewedOn": "2026-12-08",
+    "redistributionAllowed": false,
+    "versions": [
+      {
+        "commit": "1889eaf3c96cb886fb91c064a2d663e6ac528135",
+        "tree": "da2e8a24bf8cd43075b2b443456fb829b71e8c54",
+        "version": "1.0.0",
+        "dependencies": {},
+        "lifecycleScripts": ["sync", "sync:dry", "sync:force"],
+        "licenseBlob": "1da8973334bba30f6628205ae1eefa12728d07b7"
+      },
+      {
+        "commit": "cbc89caf859843489a5fe988c1fdec60cd809890",
+        "tree": "6d025200e5bb96fd678ed0e98c93b4e66442fbae",
+        "version": "1.0.0",
+        "dependencies": {},
+        "lifecycleScripts": ["sync", "sync:dry", "sync:force"],
+        "licenseBlob": "1da8973334bba30f6628205ae1eefa12728d07b7"
+      }
+    ]
+  },
+  {
+    "id": "miao-plugin",
+    "name": "miao-plugin",
+    "directory": "miao-plugin",
+    "repository": "https://github.com/yoimiya-kokomi/miao-plugin.git",
+    "frameworks": ["miao", "trss"],
+    "license": "MIT",
+    "category": "framework-companion",
+    "checkoutAvailable": false,
+    "reason": "required_companion_on_miao;full_asset_tree_exceeds_reviewed_market_limits",
+    "reviewedOn": "2026-12-08",
+    "redistributionAllowed": false,
+    "versions": [
+      {
+        "commit": "7eb13927ec6cc9b3d55516a61adfcd5de353656f",
+        "tree": "37a8bc7f23e37629d3f41db1447d29fccec2b928",
+        "version": "2.3.3",
+        "dependencies": {"cheerio":"^1.2.0","image-size":"^2.0.4"},
+        "lifecycleScripts": [],
+        "licenseBlob": "2865ef67da4dcd9352145dc759a22cc8be6f24fa"
+      }
+    ]
+  },
+  {
+    "id": "trss-qqbot",
+    "name": "Yunzai-QQBot-Plugin",
+    "directory": "Yunzai-QQBot-Plugin",
+    "repository": "https://github.com/TimeRainStarSky/Yunzai-QQBot-Plugin.git",
+    "frameworks": ["trss"],
+    "license": null,
+    "category": "adapter",
+    "checkoutAvailable": false,
+    "reason": "no_root_license_or_package_license_verified",
+    "reviewedOn": "2026-12-08",
+    "redistributionAllowed": false,
+    "versions": [
+      {
+        "commit": "8aafca2d1db32d97271503b0c1d3265d99312f2e",
+        "tree": "cccb990031ee2f44c87f0664f815d8bd023becd5",
+        "version": null,
+        "dependencies": {"qq-group-bot":"1.1.0","qrcode":"^1.5.4","sharp":"^0.35.6","silk-wasm":"^3.7.1","tweetnacl":"^1.0.3","url-regex-safe":"^4.0.0"},
+        "lifecycleScripts": [],
+        "licenseBlob": null
+      }
+    ]
+  }
+]

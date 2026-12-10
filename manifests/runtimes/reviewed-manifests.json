@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "sequence": 1,
+  "channel": "development-reviewed",
+  "issuedAt": 1796661183,
+  "expiresAt": 1812213183,
+  "manifests": [
+    {
+      "schemaVersion": 1,
+      "id": "node-24-14-1-win-x64",
+      "provider": "node",
+      "version": "24.14.1",
+      "target": {
+        "os": "windows",
+        "arch": "x86_64",
+        "abi": "windows",
+        "minimumOs": "10.0.17763"
+      },
+      "source": "https://nodejs.org/dist/v24.14.1/node-v24.14.1-win-x64.zip",
+      "mirrors": [],
+      "archiveFormat": "zip",
+      "archiveBytes": 36358527,
+      "expandedBytes": 103281800,
+      "maxFiles": 2356,
+      "maxExpandedBytes": 120059016,
+      "stripPrefix": "node-v24.14.1-win-x64",
+      "entrypoints": {
+        "node": "node.exe",
+        "npm": "node_modules/npm/bin/npm-cli.js"
+      },
+      "integrity": {
+        "sha256": "6e50ce5498c0cebc20fd39ab3ff5df836ed2f8a31aa093cecad8497cff126d70",
+        "sha512Sri": null,
+        "provenance": "Node release SHASUMS256",
+        "evidenceUrl": "https://nodejs.org/dist/v24.14.1/SHASUMS256.txt",
+        "publisherSignature": null
+      },
+      "license": {
+        "summary": "MIT and bundled third-party licenses",
+        "notices": [
+          "LICENSE"
+        ],
+        "reviewStatus": "distribution_blocked_pending_component_audit",
+        "redistributionAllowed": false,
+        "personalOfflineBackupAllowed": true
+      },
+      "dependencies": [],
+      "environment": [
+        "PATH"
+      ],
+      "securityStatus": "reviewed_upstream_integrity",
+      "reviewedAt": 1796661183,
+      "upstreamRevision": "v24.14.1"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "git-2-56-1-windows-2-win-x64",
+      "provider": "git",
+      "version": "2.56.1.windows.2",
+      "target": {
+        "os": "windows",
+        "arch": "x86_64",
+        "abi": "windows",
+        "minimumOs": "10.0.17763"
+      },
+      "source": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+      "mirrors": [],
+      "archiveFormat": "zip",
+      "archiveBytes": 52686313,
+      "expandedBytes": 128228921,
+      "maxFiles": 399,
+      "maxExpandedBytes": 145006137,
+      "stripPrefix": null,
+      "entrypoints": {
+        "git": "cmd/git.exe"
+      },
+      "integrity": {
+        "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+        "sha512Sri": null,
+        "provenance": "GitHub release asset SHA-256",
+        "evidenceUrl": "https://github.com/git-for-windows/git/releases/expanded_assets/v2.56.1.windows.2",
+        "publisherSignature": null
+      },
+      "license": {
+        "summary": "Git GPL-2.0-only and bundled component licenses",
+        "notices": [
+          "LICENSE.txt",
+          "usr/share/licenses"
+        ],
+        "reviewStatus": "distribution_blocked_pending_component_audit",
+        "redistributionAllowed": false,
+        "personalOfflineBackupAllowed": true
+      },
+      "dependencies": [],
+      "environment": [
+        "PATH"
+      ],
+      "securityStatus": "reviewed_upstream_integrity",
+      "reviewedAt": 1796661183,
+      "upstreamRevision": "730154c22e58a84361cf27e1c3a7fdfaee756f69"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "pnpm-10-32-1-node",
+      "provider": "pnpm",
+      "version": "10.32.1",
+      "target": {
+        "os": "any",
+        "arch": "any",
+        "abi": "node",
+        "minimumOs": null
+      },
+      "source": "https://registry.npmjs.org/pnpm/-/pnpm-10.32.1.tgz",
+      "mirrors": [],
+      "archiveFormat": "tar_gz",
+      "archiveBytes": 4534444,
+      "expandedBytes": 18914320,
+      "maxFiles": 1141,
+      "maxExpandedBytes": 35691536,
+      "stripPrefix": "package",
+      "entrypoints": {
+        "pnpm": "bin/pnpm.cjs"
+      },
+      "integrity": {
+        "sha256": "9b943b94bc8f55efb993aad8e44b538e6b091e60a9e4a944dcde869855f233e3",
+        "sha512Sri": "sha512-pwaTjw6JrBRWtlY+q07fHR+vM2jRGR/FxZeQ6W3JGORFarLmfWE94QQ9LoyB+HMD5rQNT/7KnfFe8a1Wc0jyvg==",
+        "provenance": "npm registry SHA-512 SRI; SHA-256 locally measured after SRI validation",
+        "evidenceUrl": "https://registry.npmjs.org/pnpm/10.32.1",
+        "publisherSignature": null
+      },
+      "license": {
+        "summary": "MIT and bundled third-party licenses",
+        "notices": [
+          "LICENSE"
+        ],
+        "reviewStatus": "distribution_blocked_pending_component_audit",
+        "redistributionAllowed": false,
+        "personalOfflineBackupAllowed": true
+      },
+      "dependencies": [
+        "node>=18.12.0"
+      ],
+      "environment": [
+        "PATH"
+      ],
+      "securityStatus": "reviewed_upstream_integrity",
+      "reviewedAt": 1796661183,
+      "upstreamRevision": "eaae772717d3d36903960af125a2a2ff9d34fe09"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "redis-windows-8-12-1-msys2-win-x64",
+      "provider": "redis_windows",
+      "version": "8.12.1",
+      "target": {
+        "os": "windows",
+        "arch": "x86_64",
+        "abi": "windows",
+        "minimumOs": "10.0.17763"
+      },
+      "source": "https://github.com/redis-windows/redis-windows/releases/download/8.12.1/Redis-8.12.1-Windows-x64-msys2.zip",
+      "mirrors": [],
+      "archiveFormat": "zip",
+      "archiveBytes": 16071001,
+      "expandedBytes": 44407149,
+      "maxFiles": 81,
+      "maxExpandedBytes": 61184365,
+      "stripPrefix": "Redis-8.12.1-Windows-x64-msys2",
+      "entrypoints": {
+        "redis_server": "redis-server.exe",
+        "redis_cli": "redis-cli.exe"
+      },
+      "integrity": {
+        "sha256": "4483fe095a9c72f1f2cded83e219a35e24d54edd2b5e36b25474823b5ba92723",
+        "sha512Sri": null,
+        "provenance": "GitHub release asset SHA-256",
+        "evidenceUrl": "https://github.com/redis-windows/redis-windows/releases/expanded_assets/8.12.1",
+        "publisherSignature": null
+      },
+      "license": {
+        "summary": "Redis RSALv2/SSPLv1/AGPLv3 choice; MSYS2 and bundled DLL licenses require per-file review",
+        "notices": [],
+        "reviewStatus": "distribution_blocked_pending_component_audit",
+        "redistributionAllowed": false,
+        "personalOfflineBackupAllowed": true
+      },
+      "dependencies": [],
+      "environment": [
+        "PATH"
+      ],
+      "securityStatus": "reviewed_upstream_integrity",
+      "reviewedAt": 1796661183,
+      "upstreamRevision": "f6a763819d0fac4ea8dafcb6aee4f12eff0781a6"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "browser-cft-158-0-8127-107-win-x64",
+      "provider": "browser",
+      "version": "158.0.8127.107",
+      "target": {
+        "os": "windows",
+        "arch": "x86_64",
+        "abi": "windows",
+        "minimumOs": "10.0.17763"
+      },
+      "source": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/win64/chrome-headless-shell-win64.zip",
+      "mirrors": [],
+      "archiveFormat": "zip",
+      "archiveBytes": 129064493,
+      "expandedBytes": 299925997,
+      "maxFiles": 352,
+      "maxExpandedBytes": 316703213,
+      "stripPrefix": "chrome-headless-shell-win64",
+      "entrypoints": {
+        "browser": "chrome-headless-shell.exe"
+      },
+      "integrity": {
+        "sha256": "8d16d67cab7cd6a45a90af8cb56446c02afad7e5d6f2e3741f026054607b7de8",
+        "sha512Sri": null,
+        "provenance": "Explicitly reviewed local SHA-256; not a publisher checksum or signature",
+        "evidenceUrl": "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json",
+        "publisherSignature": null
+      },
+      "license": {
+        "summary": "Google Chrome terms and bundled third-party licenses",
+        "notices": [
+          "ABOUT",
+          "LICENSE.headless_shell"
+        ],
+        "reviewStatus": "distribution_blocked_pending_component_audit",
+        "redistributionAllowed": false,
+        "personalOfflineBackupAllowed": true
+      },
+      "dependencies": [],
+      "environment": [
+        "PUPPETEER_EXECUTABLE_PATH",
+        "PUPPETEER_SKIP_DOWNLOAD"
+      ],
+      "securityStatus": "reviewed_local_digest",
+      "reviewedAt": 1796661183,
+      "upstreamRevision": "1727472"
+    }
+  ]
+}

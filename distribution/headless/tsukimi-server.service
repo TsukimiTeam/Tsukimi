@@ -1,0 +1,15 @@
+[Unit]
+Description=Tsukimi Headless (current user)
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/tsukimi/tsukimi-server --host 127.0.0.1 --port 17321 --data-dir %S/tsukimi
+StateDirectory=tsukimi
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+TimeoutStopSec=45s
+
+[Install]
+WantedBy=default.target

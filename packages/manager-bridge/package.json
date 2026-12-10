@@ -1,0 +1,19 @@
+{
+  "name": "@tsukimi/manager-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "exports": "./artifact/index.js",
+  "files": [
+    "artifact/index.js"
+  ],
+  "engines": {
+    "node": ">=24.6.0 <25"
+  },
+  "scripts": {
+    "build": "tsc -b && node build.mjs",
+    "artifact:check": "tsc -b && node build.mjs --check",
+    "typecheck": "tsc -b --pretty false"
+  }
+}

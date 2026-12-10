@@ -1,0 +1,15 @@
+*.rs text eol=lf
+*.sql text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.ts text eol=lf
+*.mjs text eol=lf
+
+# Corresponding source keeps all build inputs; historical machine evidence is not a release input.
+*.log export-ignore
+/docs/internal export-ignore
+/tests/phase03/supervisor-notes.md export-ignore
+/tests/phase02/puppeteer-driver/README.md export-ignore
+/crates/framework/CONTRACT.md export-ignore

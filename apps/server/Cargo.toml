@@ -1,0 +1,21 @@
+[package]
+license.workspace = true
+name = "tsukimi-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["headless"]
+headless = ["tsukimi-service/headless"]
+dev-probes = ["tsukimi-service/dev-probes"]
+
+[[bin]]
+name = "tsukimi-server"
+path = "src/main.rs"
+required-features = ["headless"]
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+tsukimi-service.workspace = true

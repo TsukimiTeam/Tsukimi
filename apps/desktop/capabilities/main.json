@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Only the bundled main window may request the authenticated local API and approved remote host operations.",
+  "windows": ["main"],
+  "permissions": ["allow-api-request", "allow-remote-host-request", "allow-desktop-request"]
+}

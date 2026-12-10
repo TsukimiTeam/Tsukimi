@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/SqliteBackupManifest",
+  "$defs": {
+    "SqliteBackupManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formatVersion",
+        "backupId",
+        "sourcePath",
+        "createdAt",
+        "bytes",
+        "sha256",
+        "consistency",
+        "artifact"
+      ],
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "backupId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "sourcePath": {
+          "$ref": "#/$defs/SqliteDatabasePath"
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "consistency": {
+          "const": "sqlite_online_backup"
+        },
+        "artifact": {
+          "const": "sqlite"
+        }
+      }
+    },
+    "SqliteDatabasePath": {
+      "type": "string",
+      "pattern": "^data/db/[^/]+(?:/[^/]+){0,4}$",
+      "maxLength": 256,
+      "description": "Instance-relative. Core additionally enforces UTF-8 byte limit, safe components, sensitive name exclusions and root identity."
+    }
+  }
+}

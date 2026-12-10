@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/PlatformReport",
+  "$defs": {
+    "PlatformReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "arch",
+        "processArch",
+        "abi",
+        "kernel",
+        "libcVersion",
+        "availableBytes",
+        "writable",
+        "nativeExecution",
+        "desktopDependencies",
+        "systemCandidates",
+        "limitations"
+      ],
+      "properties": {
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "processArch": {
+          "type": "string"
+        },
+        "abi": {
+          "type": "string"
+        },
+        "kernel": {
+          "type": "string"
+        },
+        "libcVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "availableBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "writable": {
+          "type": "boolean"
+        },
+        "nativeExecution": {
+          "type": "boolean"
+        },
+        "desktopDependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DetectedRuntimeComponent"
+          }
+        },
+        "systemCandidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DetectedRuntimeComponent"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "DetectedRuntimeComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "path",
+        "version",
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/ManifestProvider"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ManifestProvider": {
+      "enum": [
+        "node",
+        "git",
+        "pnpm",
+        "redis_windows",
+        "valkey",
+        "browser",
+        "fonts",
+        "ffmpeg"
+      ],
+      "description": "Fixed runtime library provider IDs. Catalog redis_windows refers to the required redis-windows community build; catalog presence is not native platform support."
+    }
+  }
+}

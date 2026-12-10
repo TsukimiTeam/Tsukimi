@@ -1,0 +1,38 @@
+[package]
+license = "GPL-3.0-only"
+name = "tsukimi-desktop"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+dev-probes = []
+update-test-channel = []
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", default-features = false, features = ["wry", "tray-icon"] }
+png = "=0.18.1"
+reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
+tokio = { version = "=1.54.1", features = ["fs", "io-util", "process", "sync", "time"] }
+tsukimi-local = { path = "../../crates/local" }
+
+[target.'cfg(windows)'.dependencies]
+ed25519-dalek = "=2.2.0"
+hex = "=0.4.3"
+semver = { version = "=1.0.28", features = ["serde"] }
+sha2 = "=0.10.9"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[[bin]]
+name = "tsukimi-desktop"
+path = "src/main.rs"

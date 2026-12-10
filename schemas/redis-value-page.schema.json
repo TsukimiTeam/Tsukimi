@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/RedisValuePage",
+  "$defs": {
+    "RedisValuePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "database",
+        "key",
+        "entries",
+        "omittedEntries",
+        "nextCursor"
+      ],
+      "properties": {
+        "database": {
+          "$ref": "#/$defs/RedisDatabaseIndex"
+        },
+        "key": {
+          "$ref": "#/$defs/RedisKey"
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fieldHex",
+              "valueHex",
+              "score"
+            ],
+            "properties": {
+              "fieldHex": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?:[a-f0-9]{2})*$",
+                    "maxLength": 8192
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "valueHex": {
+                "type": "string",
+                "pattern": "^(?:[a-f0-9]{2})*$",
+                "maxLength": 8192
+              },
+              "score": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "omittedEntries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nextCursor": {
+          "$ref": "#/$defs/RedisCursor"
+        }
+      }
+    },
+    "RedisCursor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "RedisKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keyHex",
+        "keyType",
+        "ttlMilliseconds"
+      ],
+      "properties": {
+        "keyHex": {
+          "$ref": "#/$defs/RedisKeyHex"
+        },
+        "keyType": {
+          "enum": [
+            "none",
+            "string",
+            "hash",
+            "list",
+            "set",
+            "zset",
+            "unsupported"
+          ]
+        },
+        "ttlMilliseconds": {
+          "type": "string",
+          "pattern": "^(?:-2|-1|[0-9]+)$",
+          "description": "Decimal PTTL; -2 missing, -1 persistent."
+        }
+      }
+    },
+    "RedisKeyHex": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{2})*$",
+      "maxLength": 2048
+    },
+    "RedisDatabaseIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15,
+      "default": 0
+    }
+  }
+}

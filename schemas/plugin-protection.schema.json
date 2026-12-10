@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/PluginProtectionStatus",
+  "$defs": {
+    "PluginProtectionStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "automatic",
+        "registryConfigured",
+        "items",
+        "cursor",
+        "hasMore"
+      ],
+      "properties": {
+        "automatic": {
+          "type": "boolean"
+        },
+        "registryConfigured": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PluginProtectionFinding"
+          }
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PluginProtectionFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "advisoryId",
+        "registryId",
+        "pluginName",
+        "instanceId",
+        "instanceName",
+        "path",
+        "version",
+        "state",
+        "reason",
+        "evidence",
+        "acknowledged",
+        "withdrawn",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "advisoryId": {
+          "type": "string"
+        },
+        "registryId": {
+          "type": "string"
+        },
+        "pluginName": {
+          "type": "string"
+        },
+        "instanceId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instanceName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "blocked",
+            "detected",
+            "identity_required",
+            "waiting_for_stop",
+            "manual_review",
+            "moving",
+            "quarantined",
+            "restoring",
+            "restored"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "acknowledged": {
+          "type": "boolean"
+        },
+        "withdrawn": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

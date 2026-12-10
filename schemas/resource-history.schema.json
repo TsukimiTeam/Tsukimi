@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ResourceHistoryPage",
+  "$defs": {
+    "ResourceHistoryPage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RawResourceHistoryPage"
+        },
+        {
+          "$ref": "#/$defs/HourlyResourceHistoryPage"
+        }
+      ]
+    },
+    "HourlyResourceHistoryPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "cursor",
+        "hasMore",
+        "resolution",
+        "sampleIntervalSeconds",
+        "rawRetentionSeconds",
+        "hourlyRetentionSeconds"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ResourceRollup"
+          }
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "resolution": {
+          "const": "hourly"
+        },
+        "sampleIntervalSeconds": {
+          "const": 30
+        },
+        "rawRetentionSeconds": {
+          "const": 86400
+        },
+        "hourlyRetentionSeconds": {
+          "const": 2592000
+        }
+      }
+    },
+    "ResourceRollup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "startAt",
+        "endAt",
+        "samples",
+        "completeSamples",
+        "residentSamples",
+        "residentBytesAverage",
+        "residentBytesMax",
+        "cpuSamples",
+        "cpuCoresAverage",
+        "cpuCoresMax"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "completeSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "residentSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "residentBytesAverage": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "residentBytesMax": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cpuSamples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuCoresAverage": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cpuCoresMax": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "RawResourceHistoryPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "cursor",
+        "hasMore",
+        "resolution",
+        "sampleIntervalSeconds",
+        "rawRetentionSeconds",
+        "hourlyRetentionSeconds"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ResourceSample"
+          }
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "resolution": {
+          "const": "raw"
+        },
+        "sampleIntervalSeconds": {
+          "const": 30
+        },
+        "rawRetentionSeconds": {
+          "const": 86400
+        },
+        "hourlyRetentionSeconds": {
+          "const": 2592000
+        }
+      }
+    },
+    "ResourceSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "sessionId",
+        "timestamp",
+        "processCount",
+        "residentBytes",
+        "cpuTimeMs",
+        "cpuCores",
+        "processUptimeMs",
+        "complete",
+        "limitations",
+        "bridgeState",
+        "bridgeSampleAt",
+        "node",
+        "accounts",
+        "plugins",
+        "ready",
+        "projectAvailableBytes",
+        "redisMemoryBytes"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "processCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "residentBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cpuTimeMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cpuCores": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "processUptimeMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bridgeState": {
+          "enum": [
+            "unavailable",
+            "connecting",
+            "fresh",
+            "stale",
+            "incompatible"
+          ]
+        },
+        "bridgeSampleAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "node": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BridgeMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accounts": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "online",
+                "offline",
+                "connecting",
+                "unknown",
+                "longestObservedOnlineMs"
+              ],
+              "properties": {
+                "online": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "offline": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "connecting": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "longestObservedOnlineMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plugins": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "loaded",
+                "failed",
+                "unknown"
+              ],
+              "properties": {
+                "loaded": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ready": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "projectAvailableBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "redisMemoryBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "BridgeMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Metrics cover the reporting Node process only. CPU is cumulative process.cpuUsage microseconds, not percent. Event-loop delay is the latest sample mean. Null metrics means advanced monitoring was disabled.",
+      "required": [
+        "uptimeSeconds",
+        "rssBytes",
+        "heapUsedBytes",
+        "heapTotalBytes",
+        "cpuUserMicros",
+        "cpuSystemMicros",
+        "eventLoopDelayMs"
+      ],
+      "properties": {
+        "uptimeSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rssBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heapUsedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "heapTotalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuUserMicros": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuSystemMicros": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eventLoopDelayMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

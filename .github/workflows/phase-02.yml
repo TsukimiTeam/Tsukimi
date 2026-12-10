@@ -1,0 +1,43 @@
+name: Phase 02 reviewed Windows runtimes
+on: [workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  reviewed-windows-assets:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: never
+      TSUKIMI_RUNTIME_ARCHIVES: ${{ github.workspace }}\target\phase02-assets
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare fresh screenshot evidence
+        id: prepare-evidence
+        shell: pwsh
+        run: |
+          $screenshotPath = Join-Path $env:GITHUB_WORKSPACE 'tests\phase02\runtime-browser.png'
+          if (Test-Path -LiteralPath $screenshotPath) {
+            Remove-Item -LiteralPath $screenshotPath -ErrorAction Stop
+          }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - run: node tests/phase02/fetch-assets.mjs "$env:TSUKIMI_RUNTIME_ARCHIVES"
+      - run: cargo test --locked -p tsukimi-runtime real_windows_archives_install_health_offline_and_rollback -- --ignored --nocapture
+      - run: cargo build --locked --workspace
+      - run: python -B -X utf8 tests/phase02/e2e.py --cache "$env:TSUKIMI_RUNTIME_ARCHIVES" --sdk-script tests/phase02/sdk-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.prepare-evidence.outcome == 'success'
+        with:
+          name: windows-runtime-browser-evidence
+          path: tests/phase02/runtime-browser.png
+          if-no-files-found: warn

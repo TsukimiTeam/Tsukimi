@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/RemoteStreamMessage",
+  "$defs": {
+    "RemoteStreamMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "event"
+          ],
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "event": {
+              "$ref": "#/$defs/RemoteEvent"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "properties": {
+            "kind": {
+              "const": "resync"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "RemoteEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "timestamp",
+        "type",
+        "hostId",
+        "instanceId",
+        "taskId",
+        "data"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "enum": [
+            "instance.registered",
+            "instance.imported",
+            "instance.forgotten",
+            "instance.starting",
+            "instance.started",
+            "instance.startFailed",
+            "instance.exited",
+            "instance.stopped",
+            "instance.ownerInterrupted",
+            "instance.stopRequested",
+            "instance.bridgeConnectivity"
+          ]
+        },
+        "hostId": {
+          "$ref": "#/$defs/RemoteHostId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/RemoteHostId"
+        },
+        "taskId": {
+          "type": "null"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    },
+    "RemoteHostId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    }
+  }
+}
