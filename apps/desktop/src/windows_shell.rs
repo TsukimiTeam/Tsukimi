@@ -26,7 +26,7 @@ use windows_sys::Win32::{
         SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
     },
     Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_DIRECTORY,
+        BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_DIRECTORY,
         FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_ID_INFO, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdInfo,
         GetFileInformationByHandle, GetFileInformationByHandleEx, OPEN_EXISTING, READ_CONTROL,
@@ -71,6 +71,29 @@ struct Allocation(*mut c_void);
 impl Drop for Allocation {
     fn drop(&mut self) {
         unsafe { LocalFree(self.0) };
+    }
+}
+
+fn private_security(identifier: &str, directory: bool) -> io::Result<Allocation> {
+    let ace = if directory { "OICI;FA" } else { ";GA" };
+    let sddl = wide(format!("O:{identifier}D:P(A;{ace};;;{identifier})"));
+    let mut descriptor = null_mut();
+    check(unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        )
+    })?;
+    Ok(Allocation(descriptor))
+}
+
+fn security_attributes(descriptor: &Allocation) -> SECURITY_ATTRIBUTES {
+    SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.0,
+        bInheritHandle: 0,
     }
 }
 
@@ -220,13 +243,17 @@ impl DirectoryPin {
     }
 
     pub fn profile(path: &Path) -> io::Result<Self> {
-        match fs::create_dir(path) {
+        let user = CurrentUser::open()?;
+        let descriptor = private_security(&user.identifier()?, true)?;
+        match check(unsafe {
+            CreateDirectoryW(wide(path).as_ptr(), &security_attributes(&descriptor))
+        }) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
         let profile = Self::open(path)?;
-        CurrentUser::open()?.verify_access(profile.handle()?, SE_FILE_OBJECT)?;
+        user.verify_access(profile.handle()?, SE_FILE_OBJECT)?;
         Ok(profile)
     }
 
@@ -281,22 +308,8 @@ impl Activation {
             r"Local\Tsukimi.Desktop.{identifier}.{}",
             directory.identity()?
         );
-        let sddl = wide(format!("D:P(A;;GA;;;{identifier})"));
-        let mut descriptor = null_mut();
-        check(unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
-                SDDL_REVISION_1,
-                &mut descriptor,
-                null_mut(),
-            )
-        })?;
-        let descriptor = Allocation(descriptor);
-        let security = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor.0,
-            bInheritHandle: 0,
-        };
+        let descriptor = private_security(&identifier, false)?;
+        let security = security_attributes(&descriptor);
         let signal =
             own(unsafe { CreateEventW(&security, 0, 0, wide(format!("{name}.event")).as_ptr()) })?;
         user.verify_access(&signal, SE_KERNEL_OBJECT)?;

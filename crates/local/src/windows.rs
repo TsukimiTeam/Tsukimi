@@ -95,7 +95,7 @@ fn security(directory: bool) -> io::Result<Allocation> {
         }
         let identifier = String::from_utf16_lossy(std::slice::from_raw_parts(text, count));
         let flags = if directory { "OICI" } else { "" };
-        let sddl = wide(format!("D:P(A;{flags};FA;;;{identifier})"));
+        let sddl = wide(format!("O:{identifier}D:P(A;{flags};FA;;;{identifier})"));
         let mut descriptor = null_mut();
         check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl.as_ptr(),

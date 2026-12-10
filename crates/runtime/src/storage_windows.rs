@@ -108,7 +108,7 @@ fn security(directory: bool) -> io::Result<Allocation> {
         let flags = if directory { "OICI" } else { "" };
         let mut descriptor = null_mut();
         check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            wide(format!("D:P(A;{flags};FA;;;{identifier})")).as_ptr(),
+            wide(format!("O:{identifier}D:P(A;{flags};FA;;;{identifier})")).as_ptr(),
             SDDL_REVISION_1,
             &mut descriptor,
             null_mut(),
