@@ -52,7 +52,8 @@ def require(condition, message):
 
 @contextlib.contextmanager
 def private_test_tree():
-    created = Path(tempfile.mkdtemp(prefix="tsukimi-desktop-test-"))
+    parent = Path(tempfile.gettempdir()).resolve(strict=True)
+    created = Path(tempfile.mkdtemp(prefix="tsukimi-desktop-test-", dir=parent))
     root = created.resolve(strict=True)
     require(created.is_absolute() and created == root, "test tree must have an absolute non-reparsed path")
     parent = root.parent.resolve(strict=True)
