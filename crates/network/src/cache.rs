@@ -6,6 +6,10 @@ use std::{
 
 use crate::{ErrorKind, NetworkError, Result};
 
+#[cfg(windows)]
+#[path = "cache_windows.rs"]
+mod private_windows;
+
 pub(crate) struct CacheRoot {
     pub(crate) path: PathBuf,
     directory: File,
@@ -94,12 +98,9 @@ fn unsafe_path() -> NetworkError {
 impl CacheRoot {
     fn open_root(path: PathBuf) -> Result<Self> {
         use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
-        use windows_sys::Win32::{
-            Foundation::GENERIC_READ,
-            Storage::FileSystem::{
-                FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
-                FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            },
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
+            FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
         };
 
         let mut current = PathBuf::new();
@@ -110,7 +111,7 @@ impl CacheRoot {
                 continue;
             }
             if !current.exists() {
-                match std::fs::create_dir(&current) {
+                match private_windows::create_dir(&current) {
                     Ok(()) => {}
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                     Err(error) => return Err(error.into()),
@@ -124,14 +125,7 @@ impl CacheRoot {
             validate_windows_file(&directory, true)?;
             ancestry.push(directory);
         }
-        let guard = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .access_mode(GENERIC_READ)
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(path.join("cache.guard"))?;
+        let guard = private_windows::open_file(&path.join("cache.guard"), false, FILE_SHARE_READ)?;
         validate_windows_file(&guard, false)?;
         let final_directory = OpenOptions::new()
             .access_mode(FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY)
@@ -162,13 +156,18 @@ impl CacheRoot {
         };
 
         validate_name(name)?;
-        let result = OpenOptions::new()
-            .read(true)
-            .write(writable)
-            .create(create)
-            .share_mode(FILE_SHARE_READ | if shared_write { FILE_SHARE_WRITE } else { 0 })
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(self.path.join(name));
+        let path = self.path.join(name);
+        let share = FILE_SHARE_READ | if shared_write { FILE_SHARE_WRITE } else { 0 };
+        let result = if create {
+            private_windows::open_file(&path, writable, share)
+        } else {
+            OpenOptions::new()
+                .read(true)
+                .write(writable)
+                .share_mode(share)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(path)
+        };
         match result {
             Ok(file) => {
                 validate_windows_file(&file, false)?;

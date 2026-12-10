@@ -62,6 +62,10 @@ try {
     # Both inventory collection and NSIS staging verify TOOL_PINS before using these archives.
     $env:TSUKIMI_RELEASE_WEB_INDEX = Join-Path $output 'frontend-index.json'
     Run-Checked pnpm @('build')
+    if (!$Offline) {
+        Run-Checked cargo @('fetch', '--locked', '--target', 'x86_64-pc-windows-msvc')
+        Run-Checked cargo @('fetch', '--locked', '--target', 'x86_64-pc-windows-msvc', '--manifest-path', 'apps/desktop/Cargo.toml')
+    }
     $build = Join-Path $output 'cargo'
     & (Join-Path $PSScriptRoot 'build_windows_release.ps1') -Offline:$Offline -TargetDirectory $build -FrontendIndex $env:TSUKIMI_RELEASE_WEB_INDEX -SystemVcRuntime:$preview
     $images = Join-Path $output 'images'
