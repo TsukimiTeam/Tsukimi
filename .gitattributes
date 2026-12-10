@@ -6,6 +6,7 @@
 *.toml text eol=lf
 *.ts text eol=lf
 *.mjs text eol=lf
+*.js text eol=lf
 
 # Corresponding source keeps all build inputs; historical machine evidence is not a release input.
 *.log export-ignore
