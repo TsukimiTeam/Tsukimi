@@ -40,7 +40,9 @@ export function describeError(error: unknown, t: TranslateFn, te: ExistsFn): Pre
     return {
       code,
       title: localized ?? t("errors.apiFailedTitle", { status: error.status }),
-      description: localized
+      description: localized && (code === "BRIDGE_FRAMEWORK_UNSUPPORTED" || code === "BRIDGE_NODE_UNSUPPORTED")
+        ? ""
+        : localized
         ? error.body.message && error.body.message !== localized
           ? error.body.message
           : ""

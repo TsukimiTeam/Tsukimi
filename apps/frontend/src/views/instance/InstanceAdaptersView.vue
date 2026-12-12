@@ -14,7 +14,7 @@ import { useToastStore } from "@/stores/toast";
 import { formatShortId, formatTimestamp, newIdempotencyKey } from "@/utils/format";
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
 const toast = useToastStore();
@@ -88,6 +88,7 @@ async function runBridgeAction(): Promise<void> {
     toast.push("ok", `Bridge: ${body.action}`);
     await loadData();
   } catch (err) {
+    pendingAction.value = null;
     error.value = err;
   } finally {
     submitting.value = false;
@@ -160,8 +161,10 @@ onMounted(() => {
                 rev {{ bridge.configuration.revision }} ·
                 {{ bridge.runtime?.capabilities.join(", ") || "none" }}
               </span>
-              <span v-if="bridge.lastErrorCode" class="kv-key">Last Error</span>
-              <span v-if="bridge.lastErrorCode" class="kv-val text-danger mono">{{ bridge.lastErrorCode }}</span>
+              <span v-if="bridge.lastErrorCode" class="kv-key">{{ t("setup.lastError") }}</span>
+              <span v-if="bridge.lastErrorCode" class="kv-val text-danger">
+                {{ te('errorCodes.' + bridge.lastErrorCode) ? t('errorCodes.' + bridge.lastErrorCode) : bridge.lastErrorCode }}
+              </span>
             </div>
 
             <div class="row-wrap">

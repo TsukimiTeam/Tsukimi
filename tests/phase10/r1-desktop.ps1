@@ -49,7 +49,7 @@ $framework = By-Id 'create-fw'
 $framework.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
 $option = Find-Control $nameProperty @('Miao-Yunzai') 8 @('ControlType.ListItem')
 $option.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-foreach ($id in @('create-managed-launch','create-bridge')) {
+foreach ($id in @('create-managed-launch','create-bridge','create-permission')) {
     $toggle = (By-Id $id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
 }

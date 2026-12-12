@@ -6,7 +6,7 @@ import { desktopAction } from "@/transport/tauri";
 import { useConnectionStore } from "@/stores/connection";
 import { useToastStore } from "@/stores/toast";
 
-const props = defineProps<{ kind?: "directory" | "file" }>();
+const props = defineProps<{ kind?: "directory" | "file"; label?: string }>();
 const emit = defineEmits<{ selected: [path: string] }>();
 const { t } = useI18n();
 const connection = useConnectionStore();
@@ -29,6 +29,6 @@ async function choose(): Promise<void> {
 <template>
   <button v-if="connection.isLocalIpc && connection.desktopFeatures?.nativeDialogs" type="button" class="btn btn-sm" :disabled="picking" @click="choose">
     <FolderOpen :size="14" aria-hidden="true" />
-    {{ t(kind === "file" ? "desktop.chooseFile" : "desktop.chooseDirectory") }}
+    {{ label ?? t(kind === "file" ? "desktop.chooseFile" : "desktop.chooseDirectory") }}
   </button>
 </template>

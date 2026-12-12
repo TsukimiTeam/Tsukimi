@@ -102,6 +102,7 @@ async function confirmApply(): Promise<void> {
 
     <CapabilityGate capability="dependencies.plan">
       <div class="panel panel-body stack">
+        <p class="field-hint">{{ t("setup.maintenanceTools") }}</p>
         <div class="grid-2">
           <div class="field">
             <label class="field-label" for="dep-mode">{{ t("dependencies.modeLabel") }}</label>
@@ -183,7 +184,7 @@ async function confirmApply(): Promise<void> {
       :open="showApplyConfirm"
       :title="t('dependencies.applyBtn')"
       :scope="plan ? `${plan.review.scope} · ${plan.review.mode}` : instanceId"
-      :impact="'Requires stopped instance; strictly honors lockfile with lifecycle scripts disabled.'"
+      :impact="t('setup.dependencyImpact')"
       :loading="applying"
       @close="showApplyConfirm = false"
       @confirm="confirmApply"

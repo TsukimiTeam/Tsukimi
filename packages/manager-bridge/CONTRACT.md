@@ -2,7 +2,9 @@
 
 ## 集成位置与验收计划
 
-两个固定上游 loader 都扫描 `plugins/<目录>/index.js`，枚举模块导出的插件 class，然后调用实例的 `init()`。本包将发布入口固定为 `plugins/tsukimi-manager-bridge/index.js`，使用已提交的单文件 ESM `packages/manager-bridge/artifact/index.js`。不需要复制 package.json、运行包管理器或安装第三方 npm 依赖。Rust 安装器可直接嵌入产物字节。构建用仓库已有 TypeScript，版本 0.1.0，生产只支持已审核的两个 commit 与 Node 24.14.1。构建工具不会改写上游源码。
+两个固定上游 loader 都扫描 `plugins/<目录>/index.js`，枚举模块导出的插件 class，然后调用实例的 `init()`。本包将发布入口固定为 `plugins/tsukimi-manager-bridge/index.js`，使用已提交的单文件 ESM `packages/manager-bridge/artifact/index.js`。不需要复制 package.json、运行包管理器或安装第三方 npm 依赖。Rust 安装器可直接嵌入产物字节。构建用仓库已有 TypeScript，版本 0.1.0。构建工具不会改写上游源码。
+
+2026-12-13 Windows x64 增量见[兼容清单](framework-pins.json)与 [ADR 0027](../../docs/decisions/0027-portable-instance-compatibility.md)。TRSS 增加 dev 提交 `33202c6780c3ccf8d35f42dda015d024479eeec4` 的完整文件摘要组合，允许 Node 24.6.0 和 24.14.1。Miao 保持原提交与 Node 24.14.1。兼容检查只规范 CRLF，不允许拼接不同版本的文件。新增组合验证了本机预加载，未验证真实账号或完整平台登录。
 
 同一产物还支持 daemon 从私有位置使用 Node `--import` 加载，不写项目目录；两个入口互斥。预载模式等待真实框架的 `global.plugin` 和 `global.Bot`，随后仅针对已固定版本读取 loader 单例。TRSS 的 `Bot.stat.online === 2` 表示框架 ready，`Bot` 的 `exit` 监听携带 `restart`/`exit` 原始意图。Miao 的 `Bot.uin === 88888` 可能是 `skip_login` 内置占位，不能作为在线账号；Miao 没有与 TRSS 相同的退出意图事件。
 

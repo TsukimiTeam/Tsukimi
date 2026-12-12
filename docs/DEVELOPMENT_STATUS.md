@@ -1,5 +1,9 @@
 # 开发状态
 
+## Windows 便携版实例修复（2026-12-13）
+
+本地构建已在 Windows x64 验证新建实例的环境检查、安装确认和已有 TRSS 项目的管理连接。界面按语言显示简称，关于页保留全称。测试范围和限制见[验证记录](internal/portable-instance-repair.md)与 [ADR 0027](decisions/0027-portable-instance-compatibility.md)。未发布新版本。
+
 ## Windows 0.0.1 测试预览（2026-12-10）
 
 程序版本统一为 `0.0.1`。私有仓库 `TsukimiTeam/Tsukim` 的预发行仅由 `v0.0.1` 触发；它不使用正式更新渠道，不改动插件 Registry。正常 Windows 会话下，Node 回归 93 通过/1 跳过、前端 52 通过、Rust 主 workspace 190 通过/25 忽略、独立 Desktop 6 通过/1 忽略；干净 Windows 安装、完整账号及隔离能力仍有未完成项。[验证与待发布事项](internal/windows-preview-0.0.1.md) · [测试版说明](../.github/release-notes/0.0.1-preview.md)。

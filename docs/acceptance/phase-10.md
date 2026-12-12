@@ -1,5 +1,9 @@
 # Phase 10 增强版验收（未完成）
 
+## Windows 便携版回归（2026-12-13）
+
+在独立数据目录中验证了 TRSS 的 Bridge 预加载、插件扫描、依赖计划、Windows 子进程命令和两种框架的新建确认流程。验证没有接入真实账号，平台发行门禁保持原状。详见[验证记录](../internal/portable-instance-repair.md)。
+
 ## Windows 首发基础设施与界面增量（2026-12-10）
 
 部分交付：CI/候选/独立签名验收/标签自动发行、Pages 更新脚本、GPL、导航/任务抽屉/快速开始/计划摘要/切换动画，及跨主机会话清理。前端 52 测试、Phase10 Node 7、Python 打包 2、Service 7、Desktop 6（另 1 ignored）通过。全量 Node/Rust 仍有通信/权限相关失败；本轮没有新的原生 UI、候选、干净机或账号 PASS。[实施记录](../internal/windows-first-release.md) · [发行流程](../WINDOWS_RELEASE.md)。首次无 Authenticode 的方向已获批准，全部功能和实际验收门禁仍保留。

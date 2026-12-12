@@ -156,7 +156,7 @@ impl Engine {
             },
         )
         .await?;
-        let (row, runtimes) = {
+        let (row, runtimes, scan_git) = {
             let _guard = self.inner.writer.lock().await;
             self.ensure_accepting()?;
             let mut transaction = self.pool().begin().await?;
@@ -189,27 +189,29 @@ impl Engine {
                 providers.extend(["git", "node", "pnpm"]);
             } else if kind == "instance.dependencyPlan" {
                 providers.extend(["node", "pnpm"]);
-            } else if kind == "instance.pluginScan"
-                || input::<PluginRequest>(request.clone())?
+            } else if kind != "instance.pluginScan"
+                && input::<PluginRequest>(request.clone())?
                     .action
                     .requires_git()
             {
                 providers.push("git");
             }
+            // Read-only discovery uses the same verified Git as import. Project
+            // mutations keep their managed tools and the plan/apply ID check.
+            let scan_git = if kind == "instance.pluginScan" {
+                crate::selected_runtime::bound_selected(&mut transaction, id, "git", false).await?
+            } else {
+                None
+            };
             let mut runtimes = BTreeMap::new();
             for provider in providers {
-                let bound = crate::lifecycle::bound(
-                    &mut transaction,
-                    id,
-                    provider,
-                    kind != "instance.pluginScan",
-                )
-                .await?;
-                if let Some(bound) = bound {
-                    runtimes.insert(provider.to_owned(), bound);
-                }
+                let runtime = project_runtime(&mut transaction, &row, id, provider, kind).await?;
+                runtimes.insert(provider.to_owned(), runtime);
             }
-            let observed = runtime_ids(&runtimes);
+            let mut observed = runtime_ids(&runtimes);
+            if let Some(git) = &scan_git {
+                observed.insert("git".into(), git.id.clone());
+            }
             if execution
                 .as_ref()
                 .is_some_and(|plan| plan.runtime_ids != observed)
@@ -242,7 +244,7 @@ impl Engine {
                 }
             }
             transaction.commit().await?;
-            (row, runtimes)
+            (row, runtimes, scan_git)
         };
         let provider = if matches!(kind, "instance.pluginPlan" | "instance.marketPluginPlan") {
             Some(framework(&row)?)
@@ -250,9 +252,15 @@ impl Engine {
             None
         };
         let project = blocking(move || open_registered(&row)).await?;
-        let mut git = match runtimes.get("git") {
-            None => None,
-            Some(runtime) => Some(
+        let mut git = match (scan_git, runtimes.get("git")) {
+            (Some(runtime), _) => {
+                let resolved = self
+                    .resolve_selected(runtime, "git", cancellation.clone())
+                    .await?;
+                Some(GitExecutable::new(resolved.path.clone())?)
+            }
+            (None, None) => None,
+            (None, Some(runtime)) => Some(
                 GitExecutable::new(
                     self.resolve_managed(runtime.clone(), "git", cancellation.clone())
                         .await?,
@@ -548,6 +556,41 @@ impl Engine {
         transaction.commit().await?;
         Ok(())
     }
+}
+
+async fn project_runtime(
+    connection: &mut SqliteConnection,
+    row: &SqliteRow,
+    id: &str,
+    provider: &str,
+    kind: &str,
+) -> Result<Installed> {
+    let failure = match crate::lifecycle::bound(connection, id, provider, true).await {
+        Ok(runtime) => return runtime.ok_or_else(CoreError::internal),
+        Err(error) => error,
+    };
+    // Imported projects bind a launch Node and Git, often without a pnpm binding.
+    // For a reviewed dependency job only, use a unique matching managed tool.
+    // Do not change launch bindings, install tools, or override unhealthy bindings.
+    if failure.code != "RUNTIME_BINDING_REQUIRED"
+        || row.try_get::<bool, _>("managed")?
+        || !matches!(kind, "instance.dependencyPlan" | "instance.dependencyApply")
+    {
+        return Err(failure);
+    }
+    let info = tsukimi_framework::framework_info(framework(row)?);
+    let version = match provider {
+        "node" => info.verified_node,
+        "pnpm" => info.verified_pnpm,
+        _ => return Err(failure),
+    };
+    let candidates = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM runtime_inventory WHERE provider=? AND version=? AND ownership='managed' AND installed IS NOT NULL AND json_extract(health,'$.healthy')=1 LIMIT 2",
+    ).bind(provider).bind(version).fetch_all(&mut *connection).await?;
+    let [candidate] = candidates.as_slice() else {
+        return Err(failure);
+    };
+    crate::instances::managed_runtime(connection, candidate, provider).await
 }
 
 async fn load_plan(

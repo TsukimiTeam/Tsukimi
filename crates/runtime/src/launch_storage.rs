@@ -85,6 +85,21 @@ impl ManagedLaunchStorage {
     pub fn module_url(&self) -> &str {
         &self.module_url
     }
+
+    /// Expose the verified JS entry to Windows tools in this launch only. The
+    /// paths are quoted environment values, never interpolated into batch code.
+    pub fn prepare_pnpm_command(
+        &self,
+        node: &Path,
+        script: &Path,
+        environment: &mut BTreeMap<String, String>,
+    ) -> Result<std::path::PathBuf> {
+        let bin = self.directory.child("bin", true, false)?;
+        bin.write_atomic("pnpm.cmd", b"@echo off\r\n@setlocal DisableDelayedExpansion\r\n@\"%TSUKIMI_TOOL_NODE%\" \"%TSUKIMI_TOOL_PNPM%\" %*\r\n")?;
+        environment.insert("TSUKIMI_TOOL_NODE".into(), native(node)?.into());
+        environment.insert("TSUKIMI_TOOL_PNPM".into(), native(script)?.into());
+        Ok(bin.path)
+    }
     pub fn token(&self) -> &str {
         &self.token
     }

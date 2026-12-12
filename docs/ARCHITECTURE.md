@@ -1,5 +1,7 @@
 # Tsukimi（月见）架构
 
+2026-12-13 Windows 便携版沿用现有安装计划与本机 IPC。启动环境、导入项目的只读扫描和依赖操作分别选择所需的工具。Bridge 按完整源码摘要组合校验，见 [ADR 0027](decisions/0027-portable-instance-compatibility.md)。
+
 2026-12-10 增量：保持单 owner/SDK 权限边界，新增后台固定安装要求元数据；前端 RouteViewport、任务 store、页面观察作用域和共享 dialog focus；构建候选与独立签名验收/发布分离。详见 [ADR 0026](decisions/0026-windows-release-and-navigation.md)。
 
 Phase 00 冻结进程边界，Phase 01 建立正式 Cargo/pnpm workspace 单机基础，Phase 02 新增 network/runtime，Phase 03 接入 framework/supervisor、数据库、终端和文件事务，Phase 04 加入本地 Bridge，Phase 05 增加停机项目变更、离线配置和受限 Guoba 回调，Phase 06 把数据库数据、快照恢复、监控与诊断纳入同一 owner，Phase 07 增加显式 HTTPS 只读投影、桌面连接及发行校验入口。实际 v1 入口见 [OpenAPI](../schemas/openapi.json) 和[核心契约](../crates/core/CONTRACT.md)。未完成及平台受限能力仍按[需求追踪表](PRD.md)分别验收。

@@ -22,11 +22,10 @@ let checkedFirstRunRedirect = false;
 
 watch(
   () => connection.kind === "desktop-local" && connection.syncState === "live"
-    ? t("desktop.connectedLocal")
-    : "",
-  (status) => {
-    document.title = status ? `Tsukimi（月见） · ${status}` : "Tsukimi（月见）";
-  },
+    ? `${t("brand.shortName")} · ${t("desktop.connectedLocal")}`
+    : t("brand.shortName"),
+  (title) => { document.title = title; },
+  { immediate: true },
 );
 
 onMounted(() => {

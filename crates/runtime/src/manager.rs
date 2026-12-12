@@ -294,7 +294,9 @@ impl RuntimeManager {
             files: 0,
             total_files: None,
         });
-        stage.rename_to(&parent, &id)?;
+        publish_runtime(&cancellation, || stage.rename_to(&parent, &id))
+            .await
+            .map_err(|error| error.with_operation("publish_runtime"))?;
         cleanup.active = false;
         Ok(installed)
     }
@@ -593,6 +595,36 @@ impl RuntimeManager {
     }
 }
 
+// On Windows a just-checked executable can still be open when its directory
+// is published. Retry only the same non-replacing rename on the pinned handles.
+async fn publish_runtime(
+    cancel: &CancellationToken,
+    mut rename: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    let mut delays = [60, 180, 400, 800, 1600].into_iter();
+    loop {
+        if cancel.is_cancelled() {
+            return Err(RuntimeError::cancelled());
+        }
+        match rename() {
+            Err(error)
+                if cfg!(windows)
+                    && error.code == "RUNTIME_IO"
+                    && matches!(error.detail["osCode"].as_i64(), Some(5 | 32 | 33)) =>
+            {
+                let Some(delay) = delays.next() else {
+                    return Err(error);
+                };
+                tokio::select! {
+                    _ = cancel.cancelled() => return Err(RuntimeError::cancelled()),
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(delay)) => {}
+                }
+            }
+            result => return result,
+        }
+    }
+}
+
 fn version_parts(version: &str) -> Vec<u64> {
     version
         .split('.')
@@ -638,4 +670,38 @@ fn hash_tree(
         }
     }
     Ok(results)
+}
+
+#[cfg(all(test, windows))]
+#[tokio::test]
+async fn publish_retries_transient_windows_locks_only_and_observes_cancellation() {
+    let cancel = CancellationToken::new();
+    let mut calls = 0;
+    publish_runtime(&cancel, || {
+        calls += 1;
+        if calls == 1 {
+            return Err(std::io::Error::from_raw_os_error(5).into());
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(calls, 2);
+    let error = publish_runtime(&cancel, || {
+        calls += 1;
+        Err(std::io::Error::from_raw_os_error(183).into())
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(error.detail["osCode"], 183);
+    assert_eq!(calls, 3);
+    let error = publish_runtime(&cancel, || {
+        calls += 1;
+        cancel.cancel();
+        Err(std::io::Error::from_raw_os_error(32).into())
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "CANCELLED");
+    assert_eq!(calls, 4);
 }

@@ -97,10 +97,12 @@ impl Engine {
         if !configuration.enabled {
             return Ok(None);
         }
-        if node_version != "24.14.1" {
+        let row = detail(&mut connection, id).await?;
+        let framework: String = row.try_get("framework")?;
+        if node_version != "24.14.1" && !(framework == "trss" && node_version == "24.6.0") {
             return Err(CoreError::new(
                 "BRIDGE_NODE_UNSUPPORTED",
-                "The Bridge profile is verified with Node 24.14.1 only",
+                "Select Node 24.14.1 for Bridge, or Node 24.6.0 for TRSS",
                 422,
             ));
         }
@@ -111,7 +113,6 @@ impl Engine {
                 503,
             )
         })?;
-        let row = detail(&mut connection, id).await?;
         let digest = configuration
             .artifact_sha256
             .ok_or_else(CoreError::internal)?;
@@ -122,7 +123,6 @@ impl Engine {
         let source: Vec<u8> = artifact.try_get("source")?;
         let pins: String = artifact.try_get("pins")?;
         let root = self.inner.root.clone();
-        let framework: String = row.try_get("framework")?;
         let (project, artifact) = crate::instances::blocking(move || {
             let project = verify_bridge_project(&row, &pins)?;
             let artifact = BridgeArtifact::prepare(&root, &digest, &source)?;
@@ -371,7 +371,9 @@ impl Engine {
                 next.version = Some("0.1.0".into());
                 next.enabled = true;
                 next.advanced_monitoring = input.advanced_monitoring.unwrap_or(true);
-                sqlx::query("INSERT OR IGNORE INTO bridge_artifacts(sha256,version,source,pins,installed_at) VALUES (?, '0.1.0', ?, ?, ?)")
+                // An adapter review can change while the bundled JavaScript stays byte-identical.
+                // Refresh the reviewed profiles on explicit install, including older portable stores.
+                sqlx::query("INSERT INTO bridge_artifacts(sha256,version,source,pins,installed_at) VALUES (?, '0.1.0', ?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET pins=excluded.pins WHERE bridge_artifacts.source=excluded.source")
                     .bind(&digest).bind(BRIDGE_SOURCE).bind(BRIDGE_PINS).bind(now()).execute(&mut **transaction).await?;
             }
             "enable" | "rollback" => {
@@ -492,6 +494,34 @@ fn optional_import(url: &str) -> Result<String> {
 struct Pin {
     commit: String,
     files: BTreeMap<String, String>,
+    #[serde(default)]
+    compatible: Vec<Pin>,
+}
+
+fn bridge_source_digest(bytes: &[u8]) -> String {
+    // Git for Windows can check out JavaScript with CRLF. Preserve every other byte.
+    let mut hash = Sha256::new();
+    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+        if let Some(content) = line.strip_suffix(b"\r\n") {
+            hash.update(content);
+            hash.update(b"\n");
+        } else {
+            hash.update(line);
+        }
+    }
+    hex(&hash.finalize())
+}
+
+impl Pin {
+    fn matches(&self, observed: &BTreeMap<String, String>) -> bool {
+        // Match an entire reviewed source tree. Never mix files from different releases.
+        self.files == *observed
+            || self.compatible.iter().any(|pin| {
+                pin.files == *observed
+                    && pin.commit.len() == 40
+                    && pin.commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+    }
 }
 
 pub(crate) fn verify_bridge_project(row: &SqliteRow, pins: &str) -> Result<ProjectRoot> {
@@ -509,15 +539,46 @@ pub(crate) fn verify_bridge_project(row: &SqliteRow, pins: &str) -> Result<Proje
         return Err(CoreError::internal());
     }
     let project = crate::instances::open_registered(row)?;
-    for (name, expected) in &pin.files {
-        if hex(&Sha256::digest(project.read_bytes(name, 1024 * 1024)?)) != *expected {
-            return Err(CoreError::new(
-                "BRIDGE_FRAMEWORK_UNSUPPORTED",
-                "Framework adapter source differs from its reviewed version; leave Bridge disabled",
-                422,
-            ));
-        }
+    let mut observed = BTreeMap::new();
+    for name in pin.files.keys() {
+        let bytes = project.read_bytes(name, 1024 * 1024)?;
+        observed.insert(name.clone(), bridge_source_digest(&bytes));
+    }
+    if !pin.matches(&observed) {
+        return Err(CoreError::new(
+            "BRIDGE_FRAMEWORK_UNSUPPORTED",
+            "Bridge requires a reviewed framework version. Basic controls and logs remain available.",
+            422,
+        ));
     }
     project.ensure_current()?;
     Ok(project)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bridge_accepts_only_complete_reviewed_profiles_and_git_line_endings() {
+        let pins: BTreeMap<String, Pin> = serde_json::from_str(BRIDGE_PINS).unwrap();
+        let trss = &pins["trss"];
+        assert!(trss.matches(&trss.files));
+        let mut imported = trss.compatible[0].files.clone();
+        assert!(trss.matches(&imported));
+        assert!(!pins["miao"].matches(&imported));
+        imported.insert("lib/bot.js".into(), trss.files["lib/bot.js"].clone());
+        assert!(!trss.matches(&imported));
+        imported.remove("app.js");
+        assert!(!trss.matches(&imported));
+        assert_eq!(
+            bridge_source_digest(b"a\r\nb\r\n"),
+            bridge_source_digest(b"a\nb\n")
+        );
+        assert_ne!(bridge_source_digest(b"a\rb"), bridge_source_digest(b"ab"));
+        assert_ne!(
+            bridge_source_digest(b"a\nb\n"),
+            bridge_source_digest(b"a\nb")
+        );
+    }
 }

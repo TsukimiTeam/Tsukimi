@@ -87,11 +87,11 @@ impl Notifications {
             return Err(io::Error::last_os_error());
         }
         data.uFlags = NIF_ICON | NIF_TIP;
-        write_text(&mut data.szTip, "Tsukimi（月见）");
+        write_text(&mut data.szTip, "月见");
         let added = unsafe { Shell_NotifyIconW(NIM_ADD, &data) };
         data.uFlags = NIF_INFO;
         data.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
-        write_text(&mut data.szInfoTitle, "Tsukimi（月见）");
+        write_text(&mut data.szInfoTitle, "月见");
         write_text(&mut data.szInfo, body);
         if unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) } == 0 {
             if added != 0 {

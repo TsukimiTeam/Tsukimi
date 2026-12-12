@@ -195,6 +195,7 @@ struct StartReservation {
     node: SelectedRuntime,
     database: Option<Installed>,
     browser: Option<SelectedRuntime>,
+    tools: Vec<Installed>,
     session_id: String,
     generation: i64,
 }
@@ -547,9 +548,28 @@ impl Engine {
         )
         .await?;
         let browser = bound_selected(&mut transaction, id, "browser", false).await?;
+        let mut tools = Vec::new();
+        if cfg!(windows) && configuration.entrypoint.is_none() {
+            for provider in ["git", "pnpm"] {
+                match bound(&mut transaction, id, provider, false).await {
+                    Ok(Some(tool)) => tools.push(tool),
+                    Ok(None) => {}
+                    Err(error)
+                        if matches!(
+                            error.code.as_str(),
+                            "RUNTIME_BINDING_REQUIRED" | "RUNTIME_NOT_HEALTHY"
+                        ) =>
+                    {
+                        tracing::warn!(provider, code=%error.code, "Optional managed command unavailable");
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+        }
         let runtime_ids = std::iter::once(node.id.as_str())
             .chain(database.iter().map(|runtime| runtime.id.as_str()))
             .chain(browser.iter().map(|runtime| runtime.id.as_str()))
+            .chain(tools.iter().map(|runtime| runtime.id.as_str()))
             .collect::<Vec<_>>();
         let generation = intent.checked_add(1).ok_or_else(CoreError::internal)?;
         let session_id = identifier();
@@ -594,6 +614,7 @@ impl Engine {
             node,
             database,
             browser,
+            tools,
             session_id,
             generation,
         })
@@ -735,16 +756,6 @@ impl Engine {
                     .map(|(key, value)| (key.to_ascii_uppercase(), value)),
             );
             environment.extend(fixed);
-            let executable_directory = node.parent().ok_or_else(CoreError::internal)?;
-            let mut paths = vec![executable_directory.to_path_buf()];
-            if config.inherit_environment
-                && let Some(existing) = environment.get("PATH")
-            {
-                paths.extend(std::env::split_paths(existing));
-            }
-            let path = std::env::join_paths(paths)
-                .map_err(|_| CoreError::invalid("The runtime search path is invalid"))?;
-            environment.insert("PATH".into(), path.to_string_lossy().into_owned());
             let launch = LaunchSpec {
                 executable: node,
                 allow_windows_executable_hardlinks,
@@ -799,6 +810,35 @@ impl Engine {
         } else {
             None
         };
+        let mut tool_directories = Vec::new();
+        if let Some(managed) = &managed_launch {
+            for tool in &reservation.tools {
+                let entry = tool.provider.id();
+                let path = self
+                    .resolve_managed(tool.clone(), entry, cancellation.clone())
+                    .await?;
+                match entry {
+                    "git" => tool_directories
+                        .push(path.parent().ok_or_else(CoreError::internal)?.to_owned()),
+                    "pnpm" => tool_directories.push(
+                        managed
+                            .storage
+                            .prepare_pnpm_command(
+                                &launch.executable,
+                                &path,
+                                &mut launch.environment,
+                            )
+                            .map_err(CoreError::from)?,
+                    ),
+                    _ => return Err(CoreError::internal().into()),
+                }
+            }
+        }
+        set_search_path(
+            &launch.executable,
+            tool_directories,
+            &mut launch.environment,
+        )?;
         let http_reservation = if default_launch {
             Some(
                 std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).map_err(|_| {
@@ -1598,6 +1638,44 @@ pub(crate) async fn bound(
     }
 }
 
+fn set_search_path(
+    node: &std::path::Path,
+    tools: Vec<std::path::PathBuf>,
+    environment: &mut BTreeMap<String, String>,
+) -> Result<()> {
+    let mut paths = vec![node.parent().ok_or_else(CoreError::internal)?.to_owned()];
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+        let mut buffer = [0u16; 32768];
+        // SAFETY: the writable buffer has the indicated number of UTF-16 units.
+        let length =
+            unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+        if length == 0 || length >= buffer.len() {
+            return Err(CoreError::internal());
+        }
+        let system = String::from_utf16(&buffer[..length]).map_err(|_| CoreError::internal())?;
+        environment.insert("COMSPEC".into(), format!(r"{system}\cmd.exe"));
+        environment.insert("PATHEXT".into(), ".COM;.EXE;.BAT;.CMD".into());
+        paths.push(system.into());
+    }
+    paths.extend(tools);
+    #[cfg(windows)]
+    for path in &mut paths {
+        if let Some(ordinary) = path.to_str().and_then(|value| value.strip_prefix(r"\\?\")) {
+            *path = ordinary.into();
+        }
+    }
+    // inherited(false) never includes PATH. Do not import the owner's search path here.
+    if let Some(existing) = environment.get("PATH") {
+        paths.extend(std::env::split_paths(existing));
+    }
+    let path = std::env::join_paths(paths)
+        .map_err(|_| CoreError::invalid("The runtime search path is invalid"))?;
+    environment.insert("PATH".into(), path.to_string_lossy().into_owned());
+    Ok(())
+}
+
 fn inherited(enabled: bool) -> BTreeMap<String, String> {
     let mut values = operating_environment();
     if enabled {
@@ -1925,6 +2003,60 @@ mod tests {
     const SESSION_FIXTURE: &str = "b3000000000000000000000000000002";
     const RUNTIME_FIXTURE: &str = "b3000000000000000000000000000003";
     const TASK_FIXTURE: &str = "b3000000000000000000000000000004";
+
+    #[cfg(windows)]
+    #[test]
+    fn private_search_path_contains_windows_shell_without_inheriting_user_path() {
+        let mut env = inherited(false);
+        assert!(!env.contains_key("PATH"));
+        set_search_path(Path::new(r"C:\月见 Node\node.exe"), vec![], &mut env).unwrap();
+        let paths = std::env::split_paths(&env["PATH"]).collect::<Vec<_>>();
+        assert_eq!(paths.len(), 2);
+        assert_eq!(paths[0], Path::new(r"C:\月见 Node"));
+        assert_eq!(paths[1].join("cmd.exe"), Path::new(&env["COMSPEC"]));
+        assert!(paths[1].join("cmd.exe").is_file());
+        assert!(env["PATHEXT"].contains(".CMD"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "Runs the selected Node, Git and pnpm commands inside a private Windows launch"]
+    async fn private_launch_can_resolve_framework_plugin_commands() {
+        let temporary = tempfile::tempdir().unwrap();
+        let owner =
+            tsukimi_local::LocalOwner::acquire(&temporary.path().join("月见 private")).unwrap();
+        let storage = tsukimi_runtime::ManagedLaunchStorage::prepare(
+            owner.root(),
+            INSTANCE_FIXTURE,
+            SESSION_FIXTURE,
+            b"export {};",
+        )
+        .unwrap();
+        let node = std::path::PathBuf::from(std::env::var_os("TSUKIMI_RUNTIME_NODE").unwrap());
+        let git = std::path::PathBuf::from(std::env::var_os("TSUKIMI_RUNTIME_GIT").unwrap());
+        let script = std::path::PathBuf::from(std::env::var_os("TSUKIMI_RUNTIME_PNPM").unwrap());
+        let mut env = inherited(false);
+        env.extend(storage.environment().clone());
+        let bin = storage
+            .prepare_pnpm_command(&node, &script, &mut env)
+            .unwrap();
+        set_search_path(&node, vec![git.parent().unwrap().to_owned(), bin], &mut env).unwrap();
+        let result = std::process::Command::new(&node)
+            .env_clear().envs(env).current_dir(temporary.path())
+            .args(["-e", r#"const exec = require('node:child_process').execSync;
+for (const cmd of ['git --version', 'pnpm --version']) console.log(exec(cmd, {encoding:'utf8'}).trim());"#])
+            .output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            stdout.contains("git version") && stdout.contains("10.32.1"),
+            "{stdout}"
+        );
+    }
 
     async fn cleanup_state_fixture(engine: &Engine, project: &Path) -> ProjectRoot {
         std::fs::create_dir(project).unwrap();

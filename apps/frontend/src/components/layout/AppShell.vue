@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
         <button type="button" class="brand-link" @click="navigateTo('/')">
           <TsukimiLogo :size="28" />
           <div v-if="!theme.sidebarCollapsed" class="brand-text">
-            <span class="brand-name">{{ t("brand.name") }}</span>
+            <span class="brand-name">{{ t("brand.shortName") }}</span>
             <span class="brand-context truncate">{{ transportLabel }}</span>
           </div>
         </button>

@@ -45,6 +45,11 @@ impl InstanceArchive {
 }
 
 impl InstanceStage {
+    pub fn prepare_project_parent(root: &Path) -> Result<()> {
+        SecureDir::open(root, false)?.child("instances", true, false)?;
+        Ok(())
+    }
+
     pub fn backup(root: &Path, id: &str) -> Result<Self> {
         Self::new(archive_parent(root, true)?, id)
     }

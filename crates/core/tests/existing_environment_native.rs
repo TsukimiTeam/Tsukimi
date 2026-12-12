@@ -71,6 +71,7 @@ async fn existing_git_node_import_start_stop_without_managed_installation() {
         .unwrap();
     let project = temporary.path().join("已有 项目");
     std::fs::create_dir(&project).unwrap();
+    std::fs::create_dir(project.join("plugins")).unwrap();
     assert!(
         std::process::Command::new(&git)
             .args(["init", "--quiet"])
@@ -87,6 +88,8 @@ async fn existing_git_node_import_start_stop_without_managed_installation() {
     // A launcher fixture, not a claim of a complete upstream bot login/health test.
     std::fs::write(project.join("app.js"), r#"const {spawnSync}=require('node:child_process');
 const git=spawnSync('git',['--version'],{encoding:'utf8'});
+const shell=spawnSync('cmd.exe',['/d','/c','echo TSUKIMI_CMD_OK'],{encoding:'utf8'});
+console.log('WINDOWS_SHELL_READY',shell.status===0 && shell.stdout.trim()==='TSUKIMI_CMD_OK' && require('node:path').isAbsolute(process.env.COMSPEC));
 console.log('EXISTING_ENV_READY',git.status===0,process.env.PATH.includes(require('node:path').dirname(process.execPath)));
 setInterval(()=>{},1000);"#).unwrap();
     for arguments in [
@@ -163,6 +166,14 @@ setInterval(()=>{},1000);"#).unwrap();
     let id = imported["result"]["instanceId"].as_str().unwrap();
     let base = format!("instances/{id}");
     call(&engine, "PUT", &format!("{base}/bindings"), json!({"bindings":[{"provider":"git","runtimeId":ids["git"]},{"provider":"node","runtimeId":ids["node"]}]})).await;
+    let scan = task(
+        &engine,
+        &format!("{base}/plugins/scan"),
+        json!({"confirmed":true}),
+    )
+    .await;
+    assert_eq!(scan["state"], "succeeded", "{scan}");
+    assert!(scan["result"]["items"].is_array());
     // External runtimes must not silently enter the reviewed managed-default path.
     let default = task(&engine, &format!("{base}/start"), json!({"confirmed":true})).await;
     assert_eq!(
@@ -205,7 +216,9 @@ setInterval(()=>{},1000);"#).unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         let logs = call(&engine, "GET", &format!("{base}/logs"), Value::Null).await;
-        if logs.to_string().contains("EXISTING_ENV_READY true true") {
+        if logs.to_string().contains("EXISTING_ENV_READY true true")
+            && logs.to_string().contains("WINDOWS_SHELL_READY true")
+        {
             break;
         }
         assert!(tokio::time::Instant::now() < deadline, "{logs}");

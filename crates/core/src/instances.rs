@@ -24,6 +24,21 @@ use crate::{
 const FILE_BYTES: u64 = 8192;
 const INSTALL_PLAN_TTL_MS: i64 = 30 * 60 * 1000;
 
+fn uses_default_project_parent(root: &Path, target: &Path) -> bool {
+    // The owner canonicalizes its root. The Windows picker returns ordinary
+    // drive paths, without the verbatim prefix used by canonicalize().
+    fn ordinary(path: &Path) -> &Path {
+        #[cfg(windows)]
+        if let Some(value) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            return Path::new(value);
+        }
+        path
+    }
+    target
+        .parent()
+        .is_some_and(|parent| ordinary(parent) == ordinary(root).join("instances"))
+}
+
 pub(crate) struct FileCompensation {
     root: ProjectRoot,
     path: String,
@@ -159,7 +174,7 @@ pub(crate) async fn detail(connection: &mut SqliteConnection, id: &str) -> Resul
     if !valid_id(id) {
         return Err(CoreError::not_found());
     }
-    sqlx::query("SELECT i.*, d.canonical_key, d.inspection, d.configuration, d.revision, d.operation_generation, d.restart_at, d.logs_pruned_through FROM instances i JOIN instance_details d ON d.instance_id=i.id WHERE i.id=? AND d.forgotten=0")
+    sqlx::query("SELECT i.*, d.canonical_key, d.inspection, d.configuration, d.revision, d.managed, d.operation_generation, d.restart_at, d.logs_pruned_through FROM instances i JOIN instance_details d ON d.instance_id=i.id WHERE i.id=? AND d.forgotten=0")
         .bind(id).fetch_optional(connection).await?.ok_or_else(CoreError::not_found)
 }
 
@@ -910,6 +925,11 @@ impl Engine {
             .await?
             .with_install_network(self.manager_network().await?)?;
         let context = self.install_context(&request, cancellation.clone()).await?;
+        // The directory picker supplies an existing parent. A fresh portable profile
+        // has no default parent yet. Only provision the manager-owned directory.
+        if uses_default_project_parent(&self.inner.root, &context.target) {
+            tsukimi_runtime::InstanceStage::prepare_project_parent(&self.inner.root)?;
+        }
         let mut review =
             tsukimi_framework::create_install_plan(&context, &git, cancellation.clone()).await?;
         self.guard_companions(&review.framework, &cancellation)
@@ -1445,4 +1465,22 @@ fn validate_file_request(request: &FileInput, action: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn picker_paths_match_only_the_default_portable_parent() {
+    let root = Path::new(r"\\?\C:\月见 portable\data");
+    assert!(uses_default_project_parent(
+        root,
+        Path::new(r"C:\月见 portable\data\instances\bot")
+    ));
+    assert!(!uses_default_project_parent(
+        root,
+        Path::new(r"C:\月见 portable\data\other\bot")
+    ));
+    assert!(!uses_default_project_parent(
+        root,
+        Path::new(r"C:\月见 portable\data\instances\sub\bot")
+    ));
 }

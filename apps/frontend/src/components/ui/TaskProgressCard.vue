@@ -207,7 +207,7 @@ const hasCheckpointResult = computed(
     <div v-if="task.error" class="banner banner-danger">
       <div class="banner-body">
         <div class="row-wrap">
-          <span class="banner-title">{{ task.error.message }}</span>
+          <span class="banner-title">{{ te('errorCodes.' + task.error.code) ? t('errorCodes.' + task.error.code) : task.error.message }}</span>
           <code class="text-xs text-muted">{{ task.error.code }}</code>
         </div>
         <div v-if="isNetworkFailure" class="banner-actions">

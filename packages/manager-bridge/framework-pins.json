@@ -5,7 +5,17 @@
       "app.js": "5118be6da00125b732d4da1516c2e608cf4634ccbaaaf63fffb33b65550e36aa",
       "lib/bot.js": "253b82bfe8408c9f497d9d49da00ea4937e7da8229b5cf750500ea411db67e4c",
       "lib/plugins/loader.js": "bf287aa54da4ef195fc02aeb1ea1b0617da7c2594962717a75afe1f361de0fd9"
-    }
+    },
+    "compatible": [
+      {
+        "commit": "33202c6780c3ccf8d35f42dda015d024479eeec4",
+        "files": {
+          "app.js": "5118be6da00125b732d4da1516c2e608cf4634ccbaaaf63fffb33b65550e36aa",
+          "lib/bot.js": "5b9ace8cd649a11a59353fa79e7adbf60eb1f3acd6cb9b490ccf6f0a06d83fd5",
+          "lib/plugins/loader.js": "cf6dd93faf02bdca9ea54be0644ff058cc3ed04a5324c70d6623497c40052836"
+        }
+      }
+    ]
   },
   "miao": {
     "commit": "de0971381cc168038e740559be28cf354acf6985",
