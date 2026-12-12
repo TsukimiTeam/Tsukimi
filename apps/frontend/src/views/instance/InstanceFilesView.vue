@@ -5,18 +5,27 @@ import { useI18n } from "vue-i18n";
 import type { FileList, FileReadResult } from "@tsukimi/types";
 import { Folder, FileText, ArrowUp, Save, RefreshCw, Info } from "lucide-vue-next";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
-import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSplitButton, { type SplitAction } from "@/components/ui/UiSplitButton.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
+import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
 import { formatShortId, newIdempotencyKey, utf8ByteLength } from "@/utils/format";
 
 const route = useRoute();
 const { t } = useI18n();
 const connection = useConnectionStore();
+const workspace = useWorkspaceStore();
 const toast = useToastStore();
 
 const instanceId = computed(() => String(route.params.id ?? ""));
+const currentInstance = computed(() =>
+  workspace.unifiedInstances.find((i) => i.id === instanceId.value) ?? null,
+);
+const isRunning = computed(() => currentInstance.value?.observedState === "running");
+const canLifecycle = computed(() => connection.hasCapability("instance.lifecycle"));
+
 const currentPath = ref(".");
 const listing = ref<FileList["entries"]>([]);
 const activeFilePath = ref<string | null>(null);
@@ -24,7 +33,6 @@ const loadedFile = ref<FileReadResult | null>(null);
 const draftContent = ref("");
 const loading = ref(false);
 const saving = ref(false);
-const showSaveConfirm = ref(false);
 const error = ref<unknown>(null);
 
 const isRemoteFilesMode = computed(
@@ -34,6 +42,36 @@ const canLocalFiles = computed(() => connection.hasCapability("instance.files"))
 const byteLength = computed(() => utf8ByteLength(draftContent.value));
 const overLimit = computed(() => byteLength.value > 8192);
 const isDirty = computed(() => loadedFile.value !== null && draftContent.value !== loadedFile.value.content);
+
+const saveDisabledReason = computed(() => {
+  if (!isDirty.value) return t("config.noChangesTooltip");
+  if (overLimit.value) return t("config.exceedsLimitTooltip");
+  return undefined;
+});
+
+const fileSplitActions = computed<SplitAction[]>(() => [
+  {
+    id: "direct",
+    label: t("actions.save"),
+    description: isRunning.value ? t("adapters.disabledStopRequired") : t("files.saveFile"),
+    disabled: isRunning.value,
+    disabledReason: t("adapters.disabledStopRequired"),
+  },
+  {
+    id: "stop",
+    label: t("config.stopAndWrite"),
+    description: t("config.stopAndWriteDesc"),
+    disabled: !isRunning.value || !canLifecycle.value,
+    disabledReason: !isRunning.value ? t("adapters.disabledRunningRequired") : t("capabilities.defaultUnsupported"),
+  },
+  {
+    id: "restart",
+    label: t("config.writeAndRestart"),
+    description: t("config.writeAndRestartDesc"),
+    disabled: !isRunning.value || !canLifecycle.value,
+    disabledReason: !isRunning.value ? t("adapters.disabledRunningRequired") : t("capabilities.defaultUnsupported"),
+  },
+]);
 
 async function listDir(targetPath: string): Promise<void> {
   if (!canLocalFiles.value && !isRemoteFilesMode.value) return;
@@ -93,12 +131,22 @@ async function openEntry(entry: FileList["entries"][number]): Promise<void> {
   }
 }
 
-async function confirmSave(): Promise<void> {
-  if (!activeFilePath.value || !loadedFile.value || overLimit.value) return;
+async function saveFile(mode: "direct" | "stop" | "restart"): Promise<void> {
+  if (!activeFilePath.value || !loadedFile.value || overLimit.value || !isDirty.value || saving.value) return;
   saving.value = true;
   error.value = null;
   try {
-    const res = await connection.getClient().writeInstanceFile(
+    const client = connection.getClient();
+    const shouldStop = (mode === "stop" || mode === "restart") && isRunning.value && canLifecycle.value;
+    if (shouldStop) {
+      const stopAccepted = await client.stopInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+      const stopDone = await workspace.followTask(stopAccepted.taskId);
+      if (stopDone.state !== "succeeded") {
+        throw stopDone.error ?? new Error(t("taskKinds.instance_stop"));
+      }
+    }
+
+    const res = await client.writeInstanceFile(
       instanceId.value,
       {
         path: activeFilePath.value,
@@ -109,8 +157,14 @@ async function confirmSave(): Promise<void> {
       newIdempotencyKey(),
     );
     loadedFile.value = { content: draftContent.value, sha256: res.sha256 };
-    showSaveConfirm.value = false;
-    toast.push("ok", t("files.saveFile"), activeFilePath.value);
+
+    if (mode === "restart" && canLifecycle.value) {
+      const startAccepted = await client.startInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+      await workspace.followTask(startAccepted.taskId);
+      toast.push("ok", t("config.writeAndRestart"), activeFilePath.value);
+    } else {
+      toast.push("ok", t("actions.save"), activeFilePath.value);
+    }
   } catch (err) {
     error.value = err;
   } finally {
@@ -138,7 +192,7 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-sm" :disabled="loading" @click="listDir(currentPath)">
-          <RefreshCw :size="13" aria-hidden="true" />
+          <RefreshCw :size="13" :class="{ spin: loading }" aria-hidden="true" />
           {{ t("actions.refresh") }}
         </button>
       </div>
@@ -158,10 +212,12 @@ onMounted(() => {
         <section class="panel">
           <div class="panel-header">
             <div class="row">
-              <button type="button" class="btn btn-sm" :disabled="currentPath === '.'" @click="goUp">
-                <ArrowUp :size="13" aria-hidden="true" />
-                {{ t("files.upDir") }}
-              </button>
+              <UiTooltip :text="currentPath === '.' ? t('files.currentPath') : undefined">
+                <button type="button" class="btn btn-sm" :disabled="currentPath === '.'" @click="goUp">
+                  <ArrowUp :size="13" aria-hidden="true" />
+                  {{ t("files.upDir") }}
+                </button>
+              </UiTooltip>
               <code class="text-xs mono">{{ currentPath }}</code>
             </div>
           </div>
@@ -169,13 +225,13 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Kind</th>
+                  <th>{{ t("common.name") }}</th>
+                  <th>{{ t("common.type") }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="listing.length === 0">
-                  <td colspan="2" class="text-muted text-sm">Empty directory</td>
+                  <td colspan="2" class="text-muted text-sm">{{ t("common.none") }}</td>
                 </tr>
                 <tr
                   v-for="entry in listing"
@@ -213,33 +269,27 @@ onMounted(() => {
               <span class="text-xs mono" :class="overLimit ? 'text-danger' : 'text-muted'">
                 {{ byteLength }} / 8192 UTF-8 bytes
               </span>
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                :disabled="!isDirty || overLimit || saving"
-                @click="showSaveConfirm = true"
+              <UiSplitButton
+                :label="saving ? t('actions.saving') : isRunning ? t('config.stopAndWrite') : t('actions.save')"
+                size="sm"
+                :disabled="!isDirty || overLimit"
+                :disabled-reason="saveDisabledReason"
+                :loading="saving"
+                :actions="fileSplitActions"
+                @click="saveFile(isRunning ? 'stop' : 'direct')"
+                @action="(id) => saveFile(id as 'direct' | 'stop' | 'restart')"
               >
-                <Save :size="13" aria-hidden="true" />
-                {{ t("files.saveFile") }}
-              </button>
+                <template #icon>
+                  <Save :size="13" aria-hidden="true" />
+                </template>
+              </UiSplitButton>
             </div>
           </template>
           <div v-else class="empty-state">
-            <p class="text-sm text-muted">Select a text file from the directory to view or edit.</p>
+            <p class="text-sm text-muted">{{ t("config.noFileLoadedTooltip") }}</p>
           </div>
         </section>
       </div>
     </CapabilityGate>
-
-    <ConfirmModal
-      :open="showSaveConfirm"
-      :title="t('files.saveFile')"
-      :scope="activeFilePath ?? undefined"
-      :impact="'Requires stopped instance; uses SHA-256 compare-and-swap to prevent overwriting concurrent changes.'"
-      danger
-      :loading="saving"
-      @close="showSaveConfirm = false"
-      @confirm="confirmSave"
-    />
   </div>
 </template>

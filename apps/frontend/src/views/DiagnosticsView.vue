@@ -8,6 +8,8 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
@@ -22,6 +24,15 @@ const toast = useToastStore();
 const routeInstanceId = computed(() => (typeof route.params.id === "string" ? route.params.id : null));
 const selectedInstanceId = ref(routeInstanceId.value ?? "");
 const effectiveInstanceId = computed(() => routeInstanceId.value ?? selectedInstanceId.value);
+
+const instanceOptions = computed<SelectOption[]>(() => [
+  { value: "", label: t("actions.selectInstance") },
+  ...workspace.unifiedInstances.map((inst) => ({
+    value: inst.id,
+    label: inst.name,
+    badge: inst.framework,
+  })),
+]);
 
 const diagnostics = ref<InstanceDiagnostics | null>(null);
 const exportedReport = ref<DiagnosticReport | null>(null);
@@ -84,7 +95,7 @@ async function confirmRepair(): Promise<void> {
       newIdempotencyKey(),
     );
     showRepairConfirm.value = false;
-    toast.push("ok", `${receipt.action} (port → ${receipt.port})`);
+    toast.push("ok", t("diagnostics.applyRepair"), `端口 → ${receipt.port}`);
     await loadDiagnostics();
   } catch (err) {
     error.value = err;
@@ -115,31 +126,32 @@ onMounted(() => {
         <p class="page-subtitle">{{ t("diagnostics.subtitle") }}</p>
       </div>
       <div class="page-actions">
-        <select
-          v-if="!routeInstanceId"
-          v-model="selectedInstanceId"
-          class="select"
-          style="width: 220px"
-        >
-          <option value="">— {{ t("actions.selectInstance") }} —</option>
-          <option v-for="inst in workspace.unifiedInstances" :key="inst.id" :value="inst.id">
-            {{ inst.name }}
-          </option>
-        </select>
-        <button type="button" class="btn" :disabled="!effectiveInstanceId || loading" @click="loadDiagnostics">
-          <RefreshCw :size="14" aria-hidden="true" />
-          {{ t("actions.refresh") }}
-        </button>
-        <button
-          v-if="connection.hasCapability('diagnostics.export')"
-          type="button"
-          class="btn btn-primary"
-          :disabled="!effectiveInstanceId || loading"
-          @click="runExport"
-        >
-          <Download :size="14" aria-hidden="true" />
-          {{ t("diagnostics.exportReport") }}
-        </button>
+        <div v-if="!routeInstanceId" style="width: 220px">
+          <UiSelect
+            v-model="selectedInstanceId"
+            :options="instanceOptions"
+            size="sm"
+            :placeholder="t('actions.selectInstance')"
+          />
+        </div>
+        <UiTooltip :text="!effectiveInstanceId ? t('actions.selectInstance') : undefined">
+          <button type="button" class="btn" :disabled="!effectiveInstanceId || loading" @click="loadDiagnostics">
+            <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
+            {{ t("actions.refresh") }}
+          </button>
+        </UiTooltip>
+        <UiTooltip :text="!effectiveInstanceId ? t('actions.selectInstance') : undefined">
+          <button
+            v-if="connection.hasCapability('diagnostics.export')"
+            type="button"
+            class="btn btn-primary"
+            :disabled="!effectiveInstanceId || loading"
+            @click="runExport"
+          >
+            <Download :size="14" aria-hidden="true" />
+            {{ t("diagnostics.exportReport") }}
+          </button>
+        </UiTooltip>
       </div>
     </header>
 
@@ -172,7 +184,7 @@ onMounted(() => {
         <div class="panel-header">
           <h2 class="panel-title">
             <Stethoscope :size="15" aria-hidden="true" />
-            Checks ({{ diagnostics.report.checks.length }})
+            {{ t("diagnostics.title") }} ({{ diagnostics.report.checks.length }})
           </h2>
           <span class="text-xs text-muted tabular">
             {{ formatTimestamp(diagnostics.report.capturedAt, locale) }}
@@ -182,11 +194,11 @@ onMounted(() => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Check</th>
-                <th>Status</th>
-                <th>Confidence</th>
-                <th>Code</th>
-                <th>Suggestion</th>
+                <th>{{ t("common.name") }}</th>
+                <th>{{ t("common.status") }}</th>
+                <th>{{ t("common.type") }}</th>
+                <th>{{ t("common.code") }}</th>
+                <th>{{ t("common.details") }}</th>
               </tr>
             </thead>
             <tbody>

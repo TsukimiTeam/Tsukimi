@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useProtectionStore } from "@/stores/protection";
 const { t } = useI18n();
 const protection = useProtectionStore();
@@ -14,10 +15,12 @@ function toggle(event: Event) {
 <template>
   <section class="panel panel-body stack">
     <h2 class="panel-title">{{ t("protection.title") }}</h2>
-    <label class="checkbox-row">
-      <input type="checkbox" :checked="protection.automatic === true" :disabled="protection.automatic === null || protection.busy" @change="toggle" />
-      {{ t("protection.automatic") }}
-    </label>
+    <UiTooltip :text="protection.automatic === null ? t('common.capabilityUnavailable') : undefined">
+      <label class="checkbox-row">
+        <input type="checkbox" :checked="protection.automatic === true" :disabled="protection.automatic === null || protection.busy" @change="toggle" />
+        {{ t("protection.automatic") }}
+      </label>
+    </UiTooltip>
     <p class="field-hint">{{ t("protection.behavior") }}</p>
     <p v-if="protection.automatic !== null && !protection.configured" class="text-sm">{{ t("protection.unconfigured") }}</p>
     <ErrorBanner v-if="protection.error" :error="protection.error" @retry="protection.refresh" />

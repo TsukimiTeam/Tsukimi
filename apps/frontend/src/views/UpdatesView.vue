@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ShieldAlert, Copy, Check, Terminal } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { desktopAction, isTauriDesktop, type DesktopUpdateStatus } from "@/transport/tauri";
 
@@ -114,7 +115,9 @@ async function copySnippet(): Promise<void> {
       </label>
       <div class="row-wrap">
         <button id="desktop-update-check" type="button" class="btn" :disabled="busy" @click="checkForUpdates">{{ t("updates.check") }}</button>
-        <button v-if="status.phase === 'available'" id="desktop-update-apply" type="button" class="btn btn-primary" :disabled="!reviewed || busy" @click="apply">{{ t("updates.apply") }}</button>
+        <UiTooltip v-if="status.phase === 'available'" :text="!reviewed && !busy ? t('common.confirmCheckboxFirst') : undefined">
+          <button id="desktop-update-apply" type="button" class="btn btn-primary" :disabled="!reviewed || busy" @click="apply">{{ t("updates.apply") }}</button>
+        </UiTooltip>
         <button v-if="status.phase === 'downloading'" id="desktop-update-cancel" type="button" class="btn" @click="cancelDownload">{{ t("updates.cancelDownload") }}</button>
       </div>
     </section>

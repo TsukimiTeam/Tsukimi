@@ -1,4 +1,4 @@
-/* Tsukimi（月见）Design Tokens — Quiet Lunar Precision
+/* Tsukimi Design Tokens — Quiet Lunar Precision
  * External stylesheet only; 100% compatible with strict `style-src 'self'` CSP.
  */
 
@@ -33,19 +33,21 @@
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --duration-fast: 110ms;
-  --duration-normal: 160ms;
-  --duration-slow: 240ms;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-slow: 260ms;
 
   /* Z-index layers */
   --z-base: 1;
   --z-sticky: 20;
   --z-sidebar: 40;
-  --z-popover: 60;
+  --z-popover: 130;
   --z-drawer: 80;
   --z-modal: 100;
   --z-command: 120;
   --z-toast: 140;
+  --z-tooltip: 160;
 }
 
 /* Light theme: 月白 · Moonlit Porcelain */
@@ -59,7 +61,8 @@
   --bg-surface-hover: #eef1f8;
   --bg-surface-active: #e4e9f5;
   --bg-inset: #edf0f7;
-  --bg-overlay: rgba(15, 23, 42, 0.36);
+  --bg-glass: rgba(255, 255, 255, 0.84);
+  --bg-overlay: rgba(15, 23, 42, 0.38);
 
   --border-subtle: rgba(15, 23, 42, 0.08);
   --border-default: rgba(15, 23, 42, 0.13);
@@ -110,7 +113,8 @@
   --bg-surface-hover: #1e273a;
   --bg-surface-active: #253048;
   --bg-inset: #0f141e;
-  --bg-overlay: rgba(4, 7, 13, 0.64);
+  --bg-glass: rgba(21, 27, 40, 0.86);
+  --bg-overlay: rgba(4, 7, 13, 0.66);
 
   --border-subtle: rgba(226, 232, 240, 0.07);
   --border-default: rgba(226, 232, 240, 0.12);

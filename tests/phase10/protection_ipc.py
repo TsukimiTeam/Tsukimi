@@ -13,7 +13,7 @@ SPEC.loader.exec_module(INSTANCE)
 
 
 def main(daemon):
-    os.environ.pop("TSUKIMI_PLUGIN_REGISTRY_POLICY", None)
+    os.environ["TSUKIMI_PLUGIN_REGISTRY_POLICY"] = "none"
     with tempfile.TemporaryDirectory(prefix="tsukimi-protection-") as directory:
         base = Path(directory)
         root = base / "owner"

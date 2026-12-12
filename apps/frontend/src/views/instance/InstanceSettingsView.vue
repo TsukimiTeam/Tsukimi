@@ -14,21 +14,25 @@ import { Plus, Trash2, Save, RotateCcw, AlertTriangle } from "lucide-vue-next";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
 import { formatShortId, newIdempotencyKey } from "@/utils/format";
+import { formatProviderName } from "@/utils/presentation";
 import { validateOrdinaryEnvKey } from "@/utils/validation";
 
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
 const toast = useToastStore();
 
 const instanceId = computed(() => String(route.params.id ?? ""));
 const summary = computed(() => workspace.unifiedInstances.find((i) => i.id === instanceId.value) ?? null);
+const isRunning = computed(() => summary.value?.observedState === "running");
 const activeTab = ref<"runtime" | "bindings" | "danger">("runtime");
 
 const config = ref<InstanceConfiguration | null>(null);
@@ -40,7 +44,6 @@ const processInfo = ref<InstanceProcess | null>(null);
 
 const loading = ref(false);
 const saving = ref(false);
-const showSaveConfirm = ref(false);
 const showForgetConfirm = ref(false);
 const error = ref<unknown>(null);
 
@@ -54,10 +57,45 @@ const providers: readonly ManifestProvider[] = [
   "ffmpeg",
 ];
 
+const dbModeOptions = computed<SelectOption[]>(() => [
+  { value: "disabled", label: t("instanceSettings.dbDisabled") },
+  { value: "managed", label: t("instanceSettings.dbManaged") },
+  { value: "external", label: t("instanceSettings.dbExternal") },
+]);
+
 const envErrors = computed(() =>
   envRows.value.map((row) => (row.key.trim() ? validateOrdinaryEnvKey(row.key.trim()) : null)),
 );
 const hasEnvErrors = computed(() => envErrors.value.some(Boolean));
+
+function ownershipLabel(ownership: string): string {
+  if (ownership === "managed") return t("environment.ownershipManaged");
+  if (ownership === "system") return t("environment.ownershipSystem");
+  return t("environment.ownershipCustom");
+}
+
+function bindingOptionsFor(provider: ManifestProvider): SelectOption[] {
+  const effective = effectiveBindingFor(provider);
+  const effRt = effective ? workspace.runtimes.find((r) => r.id === effective) : undefined;
+  const inheritDesc = effRt
+    ? `${effRt.version} (${ownershipLabel(effRt.ownership)})`
+    : t("common.none");
+  return [
+    {
+      value: "",
+      label: `${t("instanceSettings.inheritedBadge")} · ${inheritDesc}`,
+    },
+    ...workspace.runtimes
+      .filter((r) => r.provider === provider)
+      .map((rt) => ({
+        value: rt.id,
+        label: rt.version,
+        badge: ownershipLabel(rt.ownership),
+        badgeTone: (rt.ownership === "managed" ? "accent" : "info") as "accent" | "info",
+        description: rt.location,
+      })),
+  ];
+}
 
 async function loadSettings(): Promise<void> {
   loading.value = true;
@@ -115,7 +153,7 @@ async function saveConfiguration(): Promise<void> {
         : [],
       cwd: cleanEntrypoint ? config.value.cwd.trim() || "." : ".",
       environment,
-      bridgeRequested: false,
+      bridgeRequested: config.value.bridgeRequested,
     };
     const updated = await connection
       .getClient()
@@ -125,8 +163,7 @@ async function saveConfiguration(): Promise<void> {
         newIdempotencyKey(),
       );
     config.value = updated;
-    showSaveConfirm.value = false;
-    toast.push("ok", t("instanceSettings.title"));
+    toast.push("ok", t("instanceSettings.title"), t("settings.saved"));
   } catch (err) {
     error.value = err;
   } finally {
@@ -153,7 +190,7 @@ async function saveInstanceBindings(resetAll = false): Promise<void> {
       nextDraft[p] = bindingsInfo.value.bindings.find((b) => b.provider === p)?.runtimeId ?? "";
     }
     bindingDraft.value = nextDraft;
-    toast.push("ok", t("instanceSettings.tabBindings"));
+    toast.push("ok", t("instanceSettings.tabBindings"), t("settings.saved"));
   } catch (err) {
     error.value = err;
   } finally {
@@ -171,7 +208,7 @@ async function confirmForget(): Promise<void> {
     showForgetConfirm.value = false;
     const finished = await workspace.followTask(accepted.taskId);
     if (finished.state === "succeeded") {
-      toast.push("ok", t("actions.forget"));
+      toast.push("ok", t("actions.forget"), summary.value?.name);
       connection.resyncNow();
       await router.replace("/instances");
     } else if (finished.error) {
@@ -239,11 +276,15 @@ onMounted(() => {
           <div class="grid-2">
             <div class="field">
               <label class="field-label" for="cfg-args">{{ t("instanceSettings.arguments") }}</label>
-              <textarea id="cfg-args" v-model="argsText" class="textarea textarea-code" :disabled="!config.entrypoint" />
+              <UiTooltip :text="!config.entrypoint ? t('instanceSettings.entrypoint') : undefined" block>
+                <textarea id="cfg-args" v-model="argsText" class="textarea textarea-code" :disabled="!config.entrypoint" />
+              </UiTooltip>
             </div>
             <div class="field">
               <label class="field-label" for="cfg-cwd">{{ t("instanceSettings.cwd") }}</label>
-              <input id="cfg-cwd" v-model="config.cwd" type="text" class="input mono" :disabled="!config.entrypoint" />
+              <UiTooltip :text="!config.entrypoint ? t('instanceSettings.entrypoint') : undefined" block>
+                <input id="cfg-cwd" v-model="config.cwd" type="text" class="input mono" :disabled="!config.entrypoint" />
+              </UiTooltip>
             </div>
           </div>
 
@@ -251,11 +292,7 @@ onMounted(() => {
           <div class="grid-2">
             <div class="field">
               <label class="field-label" for="cfg-db-mode">{{ t("instanceSettings.databaseMode") }}</label>
-              <select id="cfg-db-mode" v-model="config.database.mode" class="select">
-                <option value="disabled">{{ t("instanceSettings.dbDisabled") }}</option>
-                <option value="managed">{{ t("instanceSettings.dbManaged") }}</option>
-                <option value="external">{{ t("instanceSettings.dbExternal") }}</option>
-              </select>
+              <UiSelect id="cfg-db-mode" v-model="config.database.mode" :options="dbModeOptions" />
             </div>
             <div class="field">
               <label class="field-label" for="cfg-db-port">{{ t("instanceSettings.dbPort") }}</label>
@@ -331,15 +368,17 @@ onMounted(() => {
 
           <div class="row-between">
             <span class="text-xs text-muted mono">revision {{ config.revision }}</span>
-            <button
-              type="button"
-              class="btn btn-primary"
-              :disabled="saving || hasEnvErrors"
-              @click="showSaveConfirm = true"
-            >
-              <Save :size="14" aria-hidden="true" />
-              {{ t("actions.save") }}
-            </button>
+            <UiTooltip :text="hasEnvErrors ? t('errorCodes.VALIDATION_ERROR') : isRunning ? t('adapters.disabledStopRequired') : undefined">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="saving || hasEnvErrors || isRunning"
+                @click="saveConfiguration"
+              >
+                <Save :size="14" aria-hidden="true" />
+                {{ saving ? t("actions.saving") : t("actions.save") }}
+              </button>
+            </UiTooltip>
           </div>
         </div>
       </CapabilityGate>
@@ -357,33 +396,23 @@ onMounted(() => {
                 {{ t("actions.resetToInherit") }}
               </button>
               <button type="button" class="btn btn-sm btn-primary" :disabled="saving" @click="saveInstanceBindings(false)">
-                {{ t("actions.save") }}
+                {{ saving ? t("actions.saving") : t("actions.save") }}
               </button>
             </div>
           </div>
           <div class="panel-body stack">
             <div v-for="p in providers" :key="p" class="kv-grid" style="align-items: center">
               <div class="row">
-                <span class="mono" style="font-weight: 600">{{ p }}</span>
+                <span style="font-weight: 600">{{ formatProviderName(p, t, te) }}</span>
                 <span class="badge" :class="isOverridden(p) ? 'badge-accent' : ''">
                   {{ isOverridden(p) ? t("instanceSettings.overriddenBadge") : t("instanceSettings.inheritedBadge") }}
                 </span>
               </div>
-              <div class="row">
-                <select v-model="bindingDraft[p]" class="select" style="flex: 1">
-                  <option value="">
-                    ({{ t("instanceSettings.inheritedBadge") }}:
-                    {{ effectiveBindingFor(p) ? formatShortId(effectiveBindingFor(p)) : "none" }})
-                  </option>
-                  <option
-                    v-for="rt in workspace.runtimes.filter((r) => r.provider === p)"
-                    :key="rt.id"
-                    :value="rt.id"
-                  >
-                    {{ rt.version }} ({{ rt.ownership }}) · #{{ formatShortId(rt.id) }}
-                  </option>
-                </select>
-              </div>
+              <UiSelect
+                :model-value="bindingDraft[p] ?? ''"
+                :options="bindingOptionsFor(p)"
+                @update:model-value="(val) => { bindingDraft[p] = val; }"
+              />
             </div>
           </div>
         </div>
@@ -412,28 +441,20 @@ onMounted(() => {
           {{ t("instanceSettings.forgetDesc") }}
         </p>
         <div>
-          <button
-            type="button"
-            class="btn btn-danger"
-            :disabled="!connection.hasCapability('instance.lifecycle') || saving"
-            @click="showForgetConfirm = true"
-          >
-            <Trash2 :size="14" aria-hidden="true" />
-            {{ t("actions.forget") }}
-          </button>
+          <UiTooltip :text="isRunning ? t('adapters.disabledStopRequired') : !connection.hasCapability('instance.lifecycle') ? t('capabilities.defaultUnsupported') : undefined">
+            <button
+              type="button"
+              class="btn btn-danger"
+              :disabled="!connection.hasCapability('instance.lifecycle') || saving || isRunning"
+              @click="showForgetConfirm = true"
+            >
+              <Trash2 :size="14" aria-hidden="true" />
+              {{ t("actions.forget") }}
+            </button>
+          </UiTooltip>
         </div>
       </div>
     </section>
-
-    <ConfirmModal
-      :open="showSaveConfirm"
-      :title="t('instanceSettings.title')"
-      :scope="summary?.name ?? instanceId"
-      :impact="'Requires stopped instance; applies configuration with revision compare-and-swap.'"
-      :loading="saving"
-      @close="showSaveConfirm = false"
-      @confirm="saveConfiguration"
-    />
 
     <ConfirmModal
       :open="showForgetConfirm"

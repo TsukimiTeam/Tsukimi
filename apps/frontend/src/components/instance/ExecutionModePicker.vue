@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { ExecutionMode, IsolationCapabilities } from "@tsukimi/types";
 import { useConnectionStore } from "@/stores/connection";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 
 const model = defineModel<ExecutionMode | null>({ required: true });
 const props = defineProps<{ compact?: boolean }>();
@@ -27,7 +28,9 @@ onMounted(async () => {
   <fieldset v-else class="panel-subtle panel-body stack-sm">
     <legend>{{ t("isolation.mode") }}</legend>
     <label class="row"><input v-model="model" type="radio" value="normal" />{{ t("isolation.normal") }}</label>
-    <label class="row"><input v-model="model" type="radio" value="isolated" :disabled="!connection.hasCapability('instance.isolationPolicy')" />{{ t("isolation.isolated") }}</label>
+    <UiTooltip :text="!connection.hasCapability('instance.isolationPolicy') ? t('common.isolationUnavailable') : undefined">
+      <label class="row"><input v-model="model" type="radio" value="isolated" :disabled="!connection.hasCapability('instance.isolationPolicy')" />{{ t("isolation.isolated") }}</label>
+    </UiTooltip>
     <p class="text-sm text-secondary">{{ t(model === 'isolated' ? 'isolation.authorizedData' : 'isolation.normalHint') }}</p>
     <p v-if="model === 'isolated' && !capabilities?.available" class="text-sm text-warn" role="status">{{ t("isolation.blocked") }} · {{ capabilities?.backend }}</p>
     <ErrorBanner v-if="error" :error="error" />

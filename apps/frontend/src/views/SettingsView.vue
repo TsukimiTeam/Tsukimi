@@ -15,6 +15,8 @@ import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import NativePathButton from "@/components/ui/NativePathButton.vue";
 import StorageLocations from "@/components/settings/StorageLocations.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { desktopAction, type DesktopAutostart, type DesktopCloseBehavior } from "@/transport/tauri";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -92,6 +94,58 @@ const probeReport = ref<NetworkProbeReport | null>(null);
 
 const ownerState = ref<OwnerState | null>(null);
 
+const localeOptions: SelectOption[] = [
+  { value: "zh-CN", label: "简体中文" },
+  { value: "en", label: "English" },
+];
+
+const themeOptions = computed<SelectOption[]>(() => [
+  { value: "system", label: t("settings.themeSystem") },
+  { value: "light", label: t("settings.themeLight") },
+  { value: "dark", label: t("settings.themeDark") },
+]);
+
+const strategyOptions = computed<SelectOption[]>(() => [
+  { value: "hybrid", label: t("welcome.strategyHybrid") },
+  { value: "portable", label: t("welcome.strategyPortable") },
+  { value: "system", label: t("welcome.strategySystem") },
+]);
+
+const runtimeModeOptions = computed<SelectOption[]>(() => [
+  { value: "managed", label: t("environment.ownershipManaged") },
+  { value: "system", label: t("environment.ownershipSystem") },
+  { value: "custom", label: t("environment.ownershipCustom") },
+]);
+
+const proxyModeOptions = computed<SelectOption[]>(() => [
+  { value: "auto", label: t("welcome.proxyAuto") },
+  { value: "system", label: t("welcome.proxySystem") },
+  { value: "manual", label: t("welcome.proxyManual") },
+  { value: "direct", label: t("welcome.proxyDirect") },
+]);
+
+const sourcePolicyOptions = computed<SelectOption[]>(() => [
+  { value: "officialFirst", label: t("welcome.policyOfficialFirst") },
+  { value: "mirrorFirst", label: t("welcome.policyMirrorFirst") },
+  { value: "auto", label: t("welcome.policyAuto") },
+  { value: "custom", label: t("welcome.policyCustom") },
+]);
+
+const probeSourceOptions = computed<SelectOption[]>(() =>
+  probeSources.map((src) => ({ value: src, label: src })),
+);
+
+const overrideKindOptions = computed<SelectOption[]>(() => [
+  { value: "mirror", label: t("settings.overrideKindMirror") },
+  { value: "custom", label: t("settings.overrideKindCustom") },
+]);
+
+const closeBehaviorOptions = computed<SelectOption[]>(() => [
+  { value: "tray", label: t("desktop.closeTray") },
+  { value: "keepDaemon", label: t("desktop.closeKeepDaemon") },
+  { value: "stopOwner", label: t("desktop.closeStopOwner") },
+]);
+
 const accentLabels: Record<AccentPreset, string> = {
   indigo: "settings.accentIndigo",
   silver: "settings.accentSilver",
@@ -116,6 +170,8 @@ const rootErrors = computed(() => ({
   dataRoot: validateRootPreference(draftDataRoot.value.trim() || null),
 }));
 
+const hasRootError = computed(() => Object.values(rootErrors.value).some(Boolean));
+
 const managerProxyError = computed(() =>
   networkDraft.value.manager.proxy.mode === "manual" ? validateProxyUrl(managerProxyUrl.value) : null,
 );
@@ -125,6 +181,18 @@ const runtimeProxyError = computed(() =>
 const overrideUrlError = computed(() =>
   overrideUrl.value.trim() ? validateArtifactOverrideUrl(overrideUrl.value.trim()) : null,
 );
+
+const addOverrideDisabledReason = computed(() => {
+  if (overrideUrlError.value) return overrideUrlError.value;
+  if (!overrideUrl.value.trim()) return t("settings.enterOverrideUrl");
+  return undefined;
+});
+
+const saveNetworkDisabledReason = computed(() => {
+  if (managerProxyError.value) return managerProxyError.value;
+  if (runtimeProxyError.value) return runtimeProxyError.value;
+  return undefined;
+});
 
 function populateSettings(s: Settings): void {
   settingsRevision.value = s.revision;
@@ -166,7 +234,7 @@ async function loadAll(): Promise<void> {
 }
 
 async function saveSettings(): Promise<void> {
-  if (Object.values(rootErrors.value).some(Boolean)) return;
+  if (hasRootError.value) return;
   saving.value = true;
   error.value = null;
   try {
@@ -213,12 +281,13 @@ async function changeAutostart(): Promise<void> {
   }
 }
 
-async function changeCloseBehavior(event: Event): Promise<void> {
-  const select = event.target as HTMLSelectElement;
+async function changeCloseBehavior(nextBehavior: string): Promise<void> {
   try {
-    closeBehavior.value = await desktopAction({ operation: "setCloseBehavior", behavior: select.value as DesktopCloseBehavior });
+    closeBehavior.value = await desktopAction({
+      operation: "setCloseBehavior",
+      behavior: nextBehavior as DesktopCloseBehavior,
+    });
   } catch {
-    select.value = closeBehavior.value ?? "";
     toast.push("danger", t("desktop.operationFailed"));
   }
 }
@@ -231,9 +300,14 @@ async function openLogs(): Promise<void> {
   }
 }
 
-function applyAppearancePreview(): void {
+function updateLocale(next: string): void {
+  draftLocale.value = next as AppLocale;
   locale.value = draftLocale.value;
   persistLocalePreference(draftLocale.value);
+}
+
+function updateTheme(next: string): void {
+  draftTheme.value = next as Settings["theme"];
   theme.setPreference(draftTheme.value);
 }
 
@@ -281,7 +355,7 @@ async function saveNetwork(): Promise<void> {
       .updateNetworkSettings(payload, newIdempotencyKey());
     workspace.networkConfig = updated;
     networkDraft.value = structuredClone(updated);
-    toast.push("ok", t("settings.tabNetwork"));
+    toast.push("ok", t("settings.tabNetwork"), t("settings.saved"));
   } catch (err) {
     error.value = err;
   } finally {
@@ -349,18 +423,23 @@ onMounted(() => {
       <div class="grid-2">
         <div class="field">
           <label class="field-label" for="set-locale">{{ t("welcome.languageLabel") }}</label>
-          <select id="set-locale" v-model="draftLocale" class="select" @change="applyAppearancePreview">
-            <option value="zh-CN">简体中文</option>
-            <option value="en">English</option>
-          </select>
+          <UiSelect
+            id="set-locale"
+            :model-value="draftLocale"
+            :options="localeOptions"
+            :aria-label="t('welcome.languageLabel')"
+            @update:model-value="updateLocale"
+          />
         </div>
         <div class="field">
           <label class="field-label" for="set-theme">{{ t("welcome.themeLabel") }}</label>
-          <select id="set-theme" v-model="draftTheme" class="select" @change="applyAppearancePreview">
-            <option value="system">{{ t("settings.themeSystem") }}</option>
-            <option value="light">{{ t("settings.themeLight") }}</option>
-            <option value="dark">{{ t("settings.themeDark") }}</option>
-          </select>
+          <UiSelect
+            id="set-theme"
+            :model-value="draftTheme"
+            :options="themeOptions"
+            :aria-label="t('welcome.themeLabel')"
+            @update:model-value="updateTheme"
+          />
         </div>
       </div>
 
@@ -398,19 +477,21 @@ onMounted(() => {
           <div class="grid-2">
             <div class="field">
               <label class="field-label">{{ t("welcome.strategyTitle") }}</label>
-              <select v-model="draftStrategy" class="select">
-                <option value="hybrid">{{ t("welcome.strategyHybrid") }}</option>
-                <option value="portable">{{ t("welcome.strategyPortable") }}</option>
-                <option value="system">{{ t("welcome.strategySystem") }}</option>
-              </select>
+              <UiSelect
+                :model-value="draftStrategy"
+                :options="strategyOptions"
+                :aria-label="t('welcome.strategyTitle')"
+                @update:model-value="(val) => { draftStrategy = val as Settings['installStrategy']; }"
+              />
             </div>
             <div class="field">
-              <label class="field-label">Runtime Mode</label>
-              <select v-model="draftRuntimeMode" class="select">
-                <option value="managed">{{ t("environment.ownershipManaged") }}</option>
-                <option value="system">{{ t("environment.ownershipSystem") }}</option>
-                <option value="custom">{{ t("environment.ownershipCustom") }}</option>
-              </select>
+              <label class="field-label">{{ t("settings.runtimeMode") }}</label>
+              <UiSelect
+                :model-value="draftRuntimeMode"
+                :options="runtimeModeOptions"
+                :aria-label="t('settings.runtimeMode')"
+                @update:model-value="(val) => { draftRuntimeMode = val as Settings['runtimeMode']; }"
+              />
             </div>
           </div>
 
@@ -435,15 +516,17 @@ onMounted(() => {
 
           <div class="row-between">
             <span class="text-xs text-muted">{{ t("welcome.pathsTitle") }}</span>
-            <button
-              type="button"
-              class="btn btn-primary"
-              :disabled="saving || Object.values(rootErrors).some(Boolean)"
-              @click="saveSettings"
-            >
-              <Save :size="14" aria-hidden="true" />
-              {{ saving ? t("actions.saving") : t("actions.save") }}
-            </button>
+            <UiTooltip :text="hasRootError ? t('settings.fixValidationErrors') : undefined">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="saving || hasRootError"
+                @click="saveSettings"
+              >
+                <Save :size="14" aria-hidden="true" />
+                {{ saving ? t("actions.saving") : t("actions.save") }}
+              </button>
+            </UiTooltip>
           </div>
         </div>
       </CapabilityGate>
@@ -468,12 +551,12 @@ onMounted(() => {
             </template>
             <div class="field">
               <label class="field-label">{{ t("welcome.proxyModeLabel") }}</label>
-              <select v-model="networkDraft.manager.proxy.mode" class="select">
-                <option value="auto">{{ t("welcome.proxyAuto") }}</option>
-                <option value="system">{{ t("welcome.proxySystem") }}</option>
-                <option value="manual">{{ t("welcome.proxyManual") }}</option>
-                <option value="direct">{{ t("welcome.proxyDirect") }}</option>
-              </select>
+              <UiSelect
+                :model-value="networkDraft.manager.proxy.mode"
+                :options="proxyModeOptions"
+                :aria-label="t('welcome.proxyModeLabel')"
+                @update:model-value="(val) => { networkDraft.manager.proxy.mode = val as NetworkConfiguration['manager']['proxy']['mode']; }"
+              />
             </div>
             <div v-if="networkDraft.manager.proxy.mode === 'manual'" class="field">
               <label class="field-label">{{ t("settings.proxyUrl") }}</label>
@@ -482,12 +565,12 @@ onMounted(() => {
             </div>
             <div class="field">
               <label class="field-label">{{ t("welcome.sourcePolicyLabel") }}</label>
-              <select v-model="networkDraft.manager.sourcePolicy" class="select">
-                <option value="officialFirst">{{ t("welcome.policyOfficialFirst") }}</option>
-                <option value="mirrorFirst">{{ t("welcome.policyMirrorFirst") }}</option>
-                <option value="auto">{{ t("welcome.policyAuto") }}</option>
-                <option value="custom">{{ t("welcome.policyCustom") }}</option>
-              </select>
+              <UiSelect
+                :model-value="networkDraft.manager.sourcePolicy"
+                :options="sourcePolicyOptions"
+                :aria-label="t('welcome.sourcePolicyLabel')"
+                @update:model-value="(val) => { networkDraft.manager.sourcePolicy = val as NetworkConfiguration['manager']['sourcePolicy']; }"
+              />
             </div>
           </div>
 
@@ -495,12 +578,12 @@ onMounted(() => {
             <h2 class="panel-title">{{ t("settings.networkRuntimeScope") }}</h2>
             <div class="field">
               <label class="field-label">{{ t("welcome.proxyModeLabel") }}</label>
-              <select v-model="networkDraft.runtime.proxy.mode" class="select">
-                <option value="auto">{{ t("welcome.proxyAuto") }}</option>
-                <option value="system">{{ t("welcome.proxySystem") }}</option>
-                <option value="manual">{{ t("welcome.proxyManual") }}</option>
-                <option value="direct">{{ t("welcome.proxyDirect") }}</option>
-              </select>
+              <UiSelect
+                :model-value="networkDraft.runtime.proxy.mode"
+                :options="proxyModeOptions"
+                :aria-label="t('welcome.proxyModeLabel')"
+                @update:model-value="(val) => { networkDraft.runtime.proxy.mode = val as NetworkConfiguration['runtime']['proxy']['mode']; }"
+              />
             </div>
             <div v-if="networkDraft.runtime.proxy.mode === 'manual'" class="field">
               <label class="field-label">{{ t("settings.proxyUrl") }}</label>
@@ -509,12 +592,12 @@ onMounted(() => {
             </div>
             <div class="field">
               <label class="field-label">{{ t("welcome.sourcePolicyLabel") }}</label>
-              <select v-model="networkDraft.runtime.sourcePolicy" class="select">
-                <option value="officialFirst">{{ t("welcome.policyOfficialFirst") }}</option>
-                <option value="mirrorFirst">{{ t("welcome.policyMirrorFirst") }}</option>
-                <option value="auto">{{ t("welcome.policyAuto") }}</option>
-                <option value="custom">{{ t("welcome.policyCustom") }}</option>
-              </select>
+              <UiSelect
+                :model-value="networkDraft.runtime.sourcePolicy"
+                :options="sourcePolicyOptions"
+                :aria-label="t('welcome.sourcePolicyLabel')"
+                @update:model-value="(val) => { networkDraft.runtime.sourcePolicy = val as NetworkConfiguration['runtime']['sourcePolicy']; }"
+              />
             </div>
           </div>
         </div>
@@ -523,21 +606,34 @@ onMounted(() => {
         <div class="panel panel-body stack">
           <h3 class="panel-title">{{ t("settings.sourceOverridesTitle") }}</h3>
           <div class="row-wrap" style="align-items: flex-end">
-            <select v-model="overrideSource" class="select" style="width: 140px">
-              <option v-for="src in probeSources" :key="src" :value="src">{{ src }}</option>
-            </select>
-            <select v-model="overrideKind" class="select" style="width: 120px">
-              <option value="mirror">mirror</option>
-              <option value="custom">custom</option>
-            </select>
+            <div style="width: 150px">
+              <UiSelect
+                :model-value="overrideSource"
+                :options="probeSourceOptions"
+                size="sm"
+                :aria-label="t('common.source')"
+                @update:model-value="(val) => { overrideSource = val as NetworkSource; }"
+              />
+            </div>
+            <div style="width: 156px">
+              <UiSelect
+                :model-value="overrideKind"
+                :options="overrideKindOptions"
+                size="sm"
+                :aria-label="t('common.type')"
+                @update:model-value="(val) => { overrideKind = val as 'mirror' | 'custom'; }"
+              />
+            </div>
             <div class="field" style="flex: 1; min-width: 220px">
               <input v-model="overrideUrl" type="url" class="input mono" placeholder="https://mirror.example.com/artifact.zip" />
               <span v-if="overrideUrlError" class="field-error">{{ overrideUrlError }}</span>
             </div>
-            <button type="button" class="btn btn-sm" :disabled="!overrideUrl.trim() || Boolean(overrideUrlError)" @click="addOverride">
-              <Plus :size="13" aria-hidden="true" />
-              {{ t("settings.addOverride") }}
-            </button>
+            <UiTooltip :text="addOverrideDisabledReason">
+              <button type="button" class="btn btn-sm" :disabled="!overrideUrl.trim() || Boolean(overrideUrlError)" @click="addOverride">
+                <Plus :size="13" aria-hidden="true" />
+                {{ t("settings.addOverride") }}
+              </button>
+            </UiTooltip>
           </div>
 
           <div
@@ -555,15 +651,17 @@ onMounted(() => {
           </div>
 
           <div>
-            <button
-              type="button"
-              class="btn btn-primary"
-              :disabled="saving || Boolean(managerProxyError) || Boolean(runtimeProxyError)"
-              @click="saveNetwork"
-            >
-              <Save :size="14" aria-hidden="true" />
-              {{ saving ? t("actions.saving") : t("actions.save") }}
-            </button>
+            <UiTooltip :text="saveNetworkDisabledReason">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="saving || Boolean(managerProxyError) || Boolean(runtimeProxyError)"
+                @click="saveNetwork"
+              >
+                <Save :size="14" aria-hidden="true" />
+                {{ saving ? t("actions.saving") : t("actions.save") }}
+              </button>
+            </UiTooltip>
           </div>
         </div>
 
@@ -571,9 +669,15 @@ onMounted(() => {
         <div v-if="connection.hasCapability('network.probe')" class="panel panel-body stack">
           <h3 class="panel-title">{{ t("settings.probeSourceTitle") }}</h3>
           <div class="row-wrap">
-            <select v-model="probeSource" class="select" style="width: 180px">
-              <option v-for="src in probeSources" :key="src" :value="src">{{ src }}</option>
-            </select>
+            <div style="width: 190px">
+              <UiSelect
+                :model-value="probeSource"
+                :options="probeSourceOptions"
+                size="sm"
+                :aria-label="t('settings.probeSourceTitle')"
+                @update:model-value="(val) => { probeSource = val as NetworkSource; }"
+              />
+            </div>
             <button type="button" class="btn" :disabled="probing" @click="runProbe">
               <Wifi :size="14" aria-hidden="true" />
               {{ probing ? t("actions.processing") : t("settings.probeSourceBtn") }}
@@ -613,16 +717,18 @@ onMounted(() => {
           <StatusBadge
             v-if="ownerState"
             :status="ownerState.stopping ? 'stopping' : 'ok'"
-            :label="ownerState.stopping ? 'Owner Stopping' : 'Owner Active'"
+            :label="ownerState.stopping ? t('settings.ownerStopping') : t('settings.ownerActive')"
           />
         </div>
         <div v-if="connection.isLocalIpc && closeBehavior" class="field">
           <label class="field-label" for="desktop-close-behavior">{{ t("settings.desktopCloseTitle") }}</label>
-          <select id="desktop-close-behavior" class="select" :value="closeBehavior" @change="changeCloseBehavior">
-            <option value="tray">{{ t("desktop.closeTray") }}</option>
-            <option value="keepDaemon">{{ t("desktop.closeKeepDaemon") }}</option>
-            <option value="stopOwner">{{ t("desktop.closeStopOwner") }}</option>
-          </select>
+          <UiSelect
+            id="desktop-close-behavior"
+            :model-value="closeBehavior"
+            :options="closeBehaviorOptions"
+            :aria-label="t('settings.desktopCloseTitle')"
+            @update:model-value="changeCloseBehavior"
+          />
         </div>
         <p v-else-if="connection.isDesktopShell" class="text-sm text-secondary" style="margin: 0">
           {{ t("settings.desktopCloseCurrent") }}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -22,13 +22,15 @@ import {
   CalendarClock,
   Stethoscope,
   Settings,
+  ChevronDown,
+  MoreHorizontal,
 } from "lucide-vue-next";
 import RouteViewport from "./RouteViewport.vue";
 import { useOperationScope } from "@/composables/useOperationScope";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
-import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useConnectionStore } from "@/stores/connection";
 import { useToastStore } from "@/stores/toast";
@@ -50,7 +52,12 @@ const summary = computed(() =>
 const canLifecycle = computed(() => connection.hasCapability("instance.lifecycle"));
 const actionError = ref<unknown>(null);
 const actionBusy = ref(false);
-const pendingAction = ref<"start" | "stop" | "restart" | null>(null);
+
+// Custom animated "More" tabs popover (replaces ugly native <select>)
+const moreOpen = ref(false);
+const moreTriggerRef = ref<HTMLButtonElement | null>(null);
+const moreMenuRef = ref<HTMLElement | null>(null);
+const moreMenuStyle = ref<Record<string, string>>({});
 
 const canStart = computed(() => {
   if (!canLifecycle.value || !summary.value) return false;
@@ -96,14 +103,65 @@ const tabs = computed(() => {
   return connection.isRemote ? list.filter((item) => item.remoteAllowed) : list;
 });
 
-const primaryTabs = computed(() => tabs.value.filter(tab => ["", "terminal", "accounts", "plugins", "config"].some(
-  suffix => tab.to === `/instances/${instanceId.value}${suffix ? `/${suffix}` : ""}`,
-)));
-const moreTabs = computed(() => tabs.value.filter(tab => !primaryTabs.value.includes(tab)));
+const primaryTabs = computed(() =>
+  tabs.value.filter((tab) =>
+    ["", "terminal", "accounts", "adapters", "plugins", "config"].some(
+      (suffix) => tab.to === `/instances/${instanceId.value}${suffix ? `/${suffix}` : ""}`,
+    ),
+  ),
+);
+const moreTabs = computed(() => tabs.value.filter((tab) => !primaryTabs.value.includes(tab)));
+const activeMoreTab = computed(() => moreTabs.value.find((tab) => tab.to === route.path) ?? null);
 
-async function runLifecycleAction(): Promise<void> {
-  const action = pendingAction.value;
-  if (actionBusy.value || !action || !summary.value) return;
+function updateMorePosition(): void {
+  const btn = moreTriggerRef.value;
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const vw = window.innerWidth || 1280;
+  const menuW = 210;
+  const left = Math.max(8, Math.min(vw - menuW - 8, rect.right - menuW));
+  moreMenuStyle.value = {
+    top: `${Math.round(rect.bottom + 6)}px`,
+    left: `${Math.round(left)}px`,
+    minWidth: `${menuW}px`,
+  };
+}
+
+function toggleMore(): void {
+  moreOpen.value = !moreOpen.value;
+  if (moreOpen.value) void nextTick(updateMorePosition);
+}
+
+function goMoreTab(to: string): void {
+  moreOpen.value = false;
+  void router.push(to);
+}
+
+function onOutsideClick(event: MouseEvent): void {
+  if (!moreOpen.value) return;
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (moreTriggerRef.value?.contains(target) || moreMenuRef.value?.contains(target)) return;
+  moreOpen.value = false;
+}
+
+watch(moreOpen, (isOpen) => {
+  if (isOpen) {
+    window.addEventListener("mousedown", onOutsideClick, true);
+    window.addEventListener("resize", updateMorePosition);
+  } else {
+    window.removeEventListener("mousedown", onOutsideClick, true);
+    window.removeEventListener("resize", updateMorePosition);
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("mousedown", onOutsideClick, true);
+  window.removeEventListener("resize", updateMorePosition);
+});
+
+async function runLifecycleAction(action: "start" | "stop" | "restart"): Promise<void> {
+  if (actionBusy.value || !summary.value) return;
   actionBusy.value = true;
   actionError.value = null;
   try {
@@ -116,8 +174,11 @@ async function runLifecycleAction(): Promise<void> {
           ? await client.stopInstance(summary.value.id, { confirmed: true }, key)
           : await client.restartInstance(summary.value.id, { confirmed: true }, key);
     operation.assertCurrent();
-    pendingAction.value = null;
-    toast.push("info", t(`taskKinds.instance.${action}`), `Task #${accepted.taskId.slice(0, 8)}`);
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: summary.value.id,
+      instanceName: summary.value.name,
+    });
+    toast.push("info", t(`taskKinds.instance_${action}`), summary.value.name);
     void workspace.refreshSingleTask(accepted.taskId);
   } catch (err) {
     actionError.value = err;
@@ -160,33 +221,39 @@ async function runLifecycleAction(): Promise<void> {
           </div>
 
           <div v-if="canLifecycle && summary" class="row-wrap">
-            <button
-              type="button"
-              class="btn btn-sm btn-primary"
-              :disabled="!canStart || actionBusy"
-              @click="pendingAction = 'start'"
-            >
-              <Play :size="13" aria-hidden="true" />
-              {{ t("actions.start") }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="!canRestart || actionBusy"
-              @click="pendingAction = 'restart'"
-            >
-              <RotateCw :size="13" aria-hidden="true" />
-              {{ t("actions.restart") }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-danger"
-              :disabled="!canStop || actionBusy"
-              @click="pendingAction = 'stop'"
-            >
-              <Square :size="13" aria-hidden="true" />
-              {{ t("actions.stop") }}
-            </button>
+            <UiTooltip :text="!canStart ? `${t('instances.observedState')}: ${t('status.' + summary.observedState)}` : undefined">
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                :disabled="!canStart || actionBusy"
+                @click="runLifecycleAction('start')"
+              >
+                <Play :size="13" aria-hidden="true" />
+                {{ t("actions.start") }}
+              </button>
+            </UiTooltip>
+            <UiTooltip :text="!canRestart ? t('adapters.disabledRunningRequired') : undefined">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :disabled="!canRestart || actionBusy"
+                @click="runLifecycleAction('restart')"
+              >
+                <RotateCw :size="13" aria-hidden="true" />
+                {{ t("actions.restart") }}
+              </button>
+            </UiTooltip>
+            <UiTooltip :text="!canStop ? t('adapters.disabledRunningRequired') : undefined">
+              <button
+                type="button"
+                class="btn btn-sm btn-danger"
+                :disabled="!canStop || actionBusy"
+                @click="runLifecycleAction('stop')"
+              >
+                <Square :size="13" aria-hidden="true" />
+                {{ t("actions.stop") }}
+              </button>
+            </UiTooltip>
           </div>
         </div>
 
@@ -209,13 +276,54 @@ async function runLifecycleAction(): Promise<void> {
             <component :is="tab.icon" :size="14" aria-hidden="true" />
             <span>{{ tab.label }}</span>
           </RouterLink>
-          <label v-if="moreTabs.length" class="row instance-more">
-            <span class="sr-only">{{ t("shell.more") }}</span>
-            <select class="select" :value="moreTabs.some(tab => tab.to === route.path) ? route.path : ''" @change="router.push(($event.target as HTMLSelectElement).value)">
-              <option disabled value="">{{ t("shell.more") }}</option>
-              <option v-for="tab in moreTabs" :key="tab.to" :value="tab.to">{{ tab.label }}</option>
-            </select>
-          </label>
+
+          <div v-if="moreTabs.length" class="instance-more">
+            <button
+              ref="moreTriggerRef"
+              type="button"
+              class="tab-item"
+              :class="{ active: activeMoreTab !== null || moreOpen }"
+              :aria-expanded="moreOpen"
+              aria-haspopup="menu"
+              @click="toggleMore"
+            >
+              <component :is="activeMoreTab?.icon ?? MoreHorizontal" :size="14" aria-hidden="true" />
+              <span>{{ activeMoreTab?.label ?? t("shell.more") }}</span>
+              <ChevronDown
+                :size="13"
+                class="ui-select-chevron"
+                :style="moreOpen ? 'transform: rotate(180deg)' : ''"
+                aria-hidden="true"
+              />
+            </button>
+
+            <Teleport to="body">
+              <Transition name="popover">
+                <div
+                  v-if="moreOpen"
+                  ref="moreMenuRef"
+                  class="ui-split-menu"
+                  :style="moreMenuStyle"
+                  role="menu"
+                >
+                  <button
+                    v-for="tab in moreTabs"
+                    :key="tab.to"
+                    type="button"
+                    role="menuitem"
+                    class="ui-select-option"
+                    :class="{ 'is-selected': route.path === tab.to }"
+                    @click="goMoreTab(tab.to)"
+                  >
+                    <span class="ui-select-option-line">
+                      <component :is="tab.icon" :size="14" aria-hidden="true" />
+                      <span>{{ tab.label }}</span>
+                    </span>
+                  </button>
+                </div>
+              </Transition>
+            </Teleport>
+          </div>
         </nav>
       </div>
     </div>
@@ -234,23 +342,6 @@ async function runLifecycleAction(): Promise<void> {
     </div>
 
     <RouteViewport v-else :depth="1" />
-
-    <ConfirmModal
-      :open="pendingAction !== null"
-      :title="pendingAction ? t(`taskKinds.instance.${pendingAction}`) : ''"
-      :scope="summary ? `${summary.name} (${summary.id.slice(0, 8)})` : instanceId"
-      :impact="
-        pendingAction === 'stop'
-          ? t('overview.bridgeOfflineHint')
-          : pendingAction === 'start'
-            ? t('overview.startBlockNotice')
-            : undefined
-      "
-      :danger="pendingAction === 'stop'"
-      :loading="actionBusy"
-      @close="pendingAction = null"
-      @confirm="runLifecycleAction"
-    />
   </div>
 </template>
 
@@ -262,7 +353,8 @@ async function runLifecycleAction(): Promise<void> {
 }
 
 .instance-top-bar {
-  background: var(--bg-surface);
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
   top: 0;
@@ -282,8 +374,11 @@ async function runLifecycleAction(): Promise<void> {
   color: var(--text-primary);
 }
 
-.instance-more { margin-left: auto; padding: 4px 0; }
-.instance-more .select { min-width: 130px; }
+.instance-more {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
 
 .instance-tabs {
   margin-top: 10px;
@@ -296,11 +391,7 @@ async function runLifecycleAction(): Promise<void> {
   .instance-header-inner {
     padding: 12px var(--space-4) 0;
   }
-
-  .instance-more { margin-left: auto; padding: 4px 0; }
-.instance-more .select { min-width: 130px; }
-
-.instance-tabs {
+  .instance-tabs {
     flex-wrap: nowrap;
   }
 }

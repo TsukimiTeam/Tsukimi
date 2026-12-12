@@ -73,7 +73,7 @@ impl Notifications {
             return Ok(false);
         }
         let body = match notice {
-            Notice::Test => "月见通知已启用 · Tsukimi notifications are enabled",
+            Notice::Test => "Tsukimi 通知已启用 · Tsukimi notifications are enabled",
             Notice::TaskFailed => {
                 "任务未完成，请查看任务列表 · A task failed. Open Tasks for details."
             }
@@ -87,11 +87,11 @@ impl Notifications {
             return Err(io::Error::last_os_error());
         }
         data.uFlags = NIF_ICON | NIF_TIP;
-        write_text(&mut data.szTip, "月见");
+        write_text(&mut data.szTip, "Tsukimi");
         let added = unsafe { Shell_NotifyIconW(NIM_ADD, &data) };
         data.uFlags = NIF_INFO;
         data.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
-        write_text(&mut data.szInfoTitle, "月见");
+        write_text(&mut data.szInfoTitle, "Tsukimi");
         write_text(&mut data.szInfo, body);
         if unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) } == 0 {
             if added != 0 {

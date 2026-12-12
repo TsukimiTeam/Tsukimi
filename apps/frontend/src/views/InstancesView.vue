@@ -14,8 +14,9 @@ import {
 } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
-import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore, type UnifiedInstanceSummary } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
@@ -30,8 +31,7 @@ const toast = useToastStore();
 const search = ref("");
 const frameworkFilter = ref("all");
 const stateFilter = ref("all");
-const pendingAction = ref<{ instance: UnifiedInstanceSummary; action: "start" | "stop" | "restart" } | null>(null);
-const busy = ref(false);
+const busyId = ref<string | null>(null);
 const error = ref<unknown>(null);
 
 const canLifecycle = computed(() => connection.hasCapability("instance.lifecycle"));
@@ -43,6 +43,21 @@ const canImport = computed(() => connection.hasCapability("instance.import"));
 const frameworks = computed(() =>
   Array.from(new Set(workspace.unifiedInstances.map((i) => i.framework))).sort(),
 );
+
+const frameworkOptions = computed<SelectOption[]>(() => [
+  { value: "all", label: t("instances.allFrameworks") },
+  ...frameworks.value.map((fw) => ({ value: fw, label: fw })),
+]);
+
+const stateOptions = computed<SelectOption[]>(() => [
+  { value: "all", label: t("instances.allStates") },
+  { value: "running", label: t("status.running") },
+  { value: "stopped", label: t("status.stopped") },
+  { value: "starting", label: t("status.starting") },
+  { value: "backoff", label: t("status.backoff") },
+  { value: "failed", label: t("status.failed") },
+  { value: "unknown", label: t("status.unknown") },
+]);
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -59,27 +74,32 @@ const filtered = computed(() => {
   });
 });
 
-async function runAction(): Promise<void> {
-  const current = pendingAction.value;
-  if (!current) return;
-  busy.value = true;
+async function runAction(
+  instance: UnifiedInstanceSummary,
+  action: "start" | "stop" | "restart",
+): Promise<void> {
+  if (busyId.value) return;
+  busyId.value = instance.id;
   error.value = null;
   try {
     const client = connection.getClient();
     const key = newIdempotencyKey();
     const accepted =
-      current.action === "start"
-        ? await client.startInstance(current.instance.id, { confirmed: true }, key)
-        : current.action === "stop"
-          ? await client.stopInstance(current.instance.id, { confirmed: true }, key)
-          : await client.restartInstance(current.instance.id, { confirmed: true }, key);
-    pendingAction.value = null;
-    toast.push("info", t(`taskKinds.instance.${current.action}`), `Task #${accepted.taskId.slice(0, 8)}`);
+      action === "start"
+        ? await client.startInstance(instance.id, { confirmed: true }, key)
+        : action === "stop"
+          ? await client.stopInstance(instance.id, { confirmed: true }, key)
+          : await client.restartInstance(instance.id, { confirmed: true }, key);
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: instance.id,
+      instanceName: instance.name,
+    });
+    toast.push("info", t(`taskKinds.instance_${action}`), instance.name);
     void workspace.refreshSingleTask(accepted.taskId);
   } catch (err) {
     error.value = err;
   } finally {
-    busy.value = false;
+    busyId.value = null;
   }
 }
 </script>
@@ -117,19 +137,12 @@ async function runAction(): Promise<void> {
         style="flex: 1; min-width: 220px"
         :placeholder="t('instances.searchPlaceholder')"
       />
-      <select v-model="frameworkFilter" class="select" style="width: 160px">
-        <option value="all">{{ t("instances.allFrameworks") }}</option>
-        <option v-for="fw in frameworks" :key="fw" :value="fw">{{ fw }}</option>
-      </select>
-      <select v-model="stateFilter" class="select" style="width: 160px">
-        <option value="all">{{ t("instances.allStates") }}</option>
-        <option value="running">{{ t("status.running") }}</option>
-        <option value="stopped">{{ t("status.stopped") }}</option>
-        <option value="starting">{{ t("status.starting") }}</option>
-        <option value="backoff">{{ t("status.backoff") }}</option>
-        <option value="failed">{{ t("status.failed") }}</option>
-        <option value="unknown">{{ t("status.unknown") }}</option>
-      </select>
+      <div style="width: 170px">
+        <UiSelect v-model="frameworkFilter" :options="frameworkOptions" size="sm" />
+      </div>
+      <div style="width: 165px">
+        <UiSelect v-model="stateFilter" :options="stateOptions" size="sm" />
+      </div>
     </div>
 
     <div v-if="filtered.length === 0" class="panel">
@@ -153,7 +166,7 @@ async function runAction(): Promise<void> {
       <article
         v-for="inst in filtered"
         :key="inst.id"
-        class="panel panel-body instance-row"
+        class="panel panel-interactive panel-body instance-row"
       >
         <div class="stack-sm" style="flex: 1; min-width: 0">
           <div class="row-wrap">
@@ -161,7 +174,6 @@ async function runAction(): Promise<void> {
               {{ inst.name }}
             </RouterLink>
             <span class="badge badge-accent">{{ inst.framework }}</span>
-            <span class="text-xs text-muted mono">#{{ inst.id.slice(0, 8) }}</span>
           </div>
           <div class="text-xs text-muted mono truncate">
             {{ inst.projectPath || t("instances.hiddenPath") }}
@@ -181,33 +193,45 @@ async function runAction(): Promise<void> {
 
         <div class="row-wrap">
           <template v-if="canLifecycle">
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="!['stopped', 'failed', 'unknown'].includes(inst.observedState)"
-              :title="t('actions.start')"
-              @click="pendingAction = { instance: inst, action: 'start' }"
+            <UiTooltip
+              :text="!['stopped', 'failed', 'unknown'].includes(inst.observedState) ? `${t('instances.observedState')}: ${t('status.' + inst.observedState)}` : t('actions.start')"
             >
-              <Play :size="13" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :disabled="inst.observedState !== 'running'"
-              :title="t('actions.restart')"
-              @click="pendingAction = { instance: inst, action: 'restart' }"
+              <button
+                type="button"
+                class="btn btn-sm"
+                :disabled="busyId !== null || !['stopped', 'failed', 'unknown'].includes(inst.observedState)"
+                :aria-label="t('actions.start')"
+                @click="runAction(inst, 'start')"
+              >
+                <Play :size="13" aria-hidden="true" />
+              </button>
+            </UiTooltip>
+            <UiTooltip
+              :text="inst.observedState !== 'running' ? t('adapters.disabledRunningRequired') : t('actions.restart')"
             >
-              <RotateCw :size="13" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm btn-danger"
-              :disabled="!['running', 'starting', 'backoff'].includes(inst.observedState)"
-              :title="t('actions.stop')"
-              @click="pendingAction = { instance: inst, action: 'stop' }"
+              <button
+                type="button"
+                class="btn btn-sm"
+                :disabled="busyId !== null || inst.observedState !== 'running'"
+                :aria-label="t('actions.restart')"
+                @click="runAction(inst, 'restart')"
+              >
+                <RotateCw :size="13" aria-hidden="true" />
+              </button>
+            </UiTooltip>
+            <UiTooltip
+              :text="!['running', 'starting', 'backoff'].includes(inst.observedState) ? t('adapters.disabledRunningRequired') : t('actions.stop')"
             >
-              <Square :size="13" aria-hidden="true" />
-            </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-danger"
+                :disabled="busyId !== null || !['running', 'starting', 'backoff'].includes(inst.observedState)"
+                :aria-label="t('actions.stop')"
+                @click="runAction(inst, 'stop')"
+              >
+                <Square :size="13" aria-hidden="true" />
+              </button>
+            </UiTooltip>
           </template>
           <button
             type="button"
@@ -220,16 +244,6 @@ async function runAction(): Promise<void> {
         </div>
       </article>
     </div>
-
-    <ConfirmModal
-      :open="pendingAction !== null"
-      :title="pendingAction ? t(`taskKinds.instance.${pendingAction.action}`) : ''"
-      :scope="pendingAction ? `${pendingAction.instance.name} (${pendingAction.instance.id.slice(0, 8)})` : undefined"
-      :danger="pendingAction?.action === 'stop'"
-      :loading="busy"
-      @close="pendingAction = null"
-      @confirm="runAction"
-    />
   </div>
 </template>
 

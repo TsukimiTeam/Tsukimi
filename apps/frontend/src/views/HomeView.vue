@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -11,22 +11,39 @@ import {
   Boxes,
   Info,
   RefreshCw,
+  Store,
+  Play,
+  Square,
+  RotateCw,
+  Activity,
+  ListChecks,
+  CheckCircle2,
 } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import TaskProgressCard from "@/components/ui/TaskProgressCard.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
-import { useWorkspaceStore } from "@/stores/workspace";
+import { useWorkspaceStore, type UnifiedInstanceSummary } from "@/stores/workspace";
+import { useToastStore } from "@/stores/toast";
 import { formatBytes, formatShortId, newIdempotencyKey } from "@/utils/format";
 
 const router = useRouter();
 const { t } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
+const toast = useToastStore();
+
+const busyInstanceId = ref<string | null>(null);
+const actionError = ref<unknown>(null);
 
 const runningCount = computed(
   () => workspace.unifiedInstances.filter((i) => i.observedState === "running").length,
+);
+
+const healthyRuntimeCount = computed(
+  () => workspace.runtimes.filter((r) => r.health?.healthy === true).length,
 );
 
 const canCreateOrImport = computed(
@@ -34,20 +51,52 @@ const canCreateOrImport = computed(
     connection.hasCapability("instance.plan") ||
     connection.hasCapability("instances.register"),
 );
-
 const canImport = computed(() => connection.hasCapability("instance.import"));
+const canLifecycle = computed(() => connection.hasCapability("instance.lifecycle"));
+
+async function quickLifecycle(
+  inst: UnifiedInstanceSummary,
+  action: "start" | "stop" | "restart",
+): Promise<void> {
+  if (!canLifecycle.value || busyInstanceId.value) return;
+  busyInstanceId.value = inst.id;
+  actionError.value = null;
+  try {
+    const client = connection.getClient();
+    const key = newIdempotencyKey();
+    const accepted =
+      action === "start"
+        ? await client.startInstance(inst.id, { confirmed: true }, key)
+        : action === "stop"
+          ? await client.stopInstance(inst.id, { confirmed: true }, key)
+          : await client.restartInstance(inst.id, { confirmed: true }, key);
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: inst.id,
+      instanceName: inst.name,
+    });
+    toast.push("info", t(`taskKinds.instance_${action}`), inst.name);
+    void workspace.refreshSingleTask(accepted.taskId);
+  } catch (err) {
+    actionError.value = err;
+  } finally {
+    busyInstanceId.value = null;
+  }
+}
 
 async function cancelTask(taskId: string): Promise<void> {
   try {
     const updated = await connection.getClient().cancelTask(taskId, {}, newIdempotencyKey());
     workspace.upsertTask(updated);
   } catch {
-    // Task view shows detailed error if needed
+    // Task center shows details if needed
   }
 }
 
 onMounted(() => {
-  if (!connection.isRemote && (connection.hasCapability("runtime.inventory") || connection.hasCapability("runtime.detect"))) {
+  if (
+    !connection.isRemote &&
+    (connection.hasCapability("runtime.inventory") || connection.hasCapability("runtime.detect"))
+  ) {
     void workspace.loadRuntimesBundle().catch(() => undefined);
   }
 });
@@ -55,9 +104,10 @@ onMounted(() => {
 
 <template>
   <div class="page-shell">
-    <header class="page-header">
+    <!-- Hero Header -->
+    <header class="home-hero panel">
       <div class="page-header-main">
-        <h1 class="page-title">{{ t("home.greeting") }}</h1>
+        <h1 class="page-title home-title">{{ t("home.greeting") }}</h1>
         <p class="page-subtitle">{{ t("home.subtitle") }}</p>
       </div>
       <div class="page-actions">
@@ -83,6 +133,15 @@ onMounted(() => {
           v-if="!connection.isRemote"
           type="button"
           class="btn"
+          @click="router.push('/market')"
+        >
+          <Store :size="15" aria-hidden="true" />
+          {{ t("home.quickMarket") }}
+        </button>
+        <button
+          v-if="!connection.isRemote"
+          type="button"
+          class="btn"
           @click="router.push('/environment')"
         >
           <Cpu :size="15" aria-hidden="true" />
@@ -102,8 +161,8 @@ onMounted(() => {
 
     <!-- Context notices -->
     <ErrorBanner
-      v-if="connection.lastError"
-      :error="connection.lastError"
+      v-if="connection.lastError || actionError"
+      :error="actionError ?? connection.lastError"
       @retry="connection.bootstrapConnection()"
       @resync="connection.resyncNow()"
       @relogin="router.push('/login')"
@@ -128,34 +187,49 @@ onMounted(() => {
 
     <!-- Real KPI Strip -->
     <section class="grid-4" aria-label="Overview Metrics">
-      <div class="metric-tile">
-        <span class="metric-label">{{ t("home.statInstances") }}</span>
+      <button type="button" class="metric-tile home-kpi" @click="router.push('/instances')">
+        <span class="metric-label">
+          <span>{{ t("home.statInstances") }}</span>
+          <Boxes :size="15" class="text-muted" aria-hidden="true" />
+        </span>
         <span class="metric-value">
           {{ workspace.snapshotLoaded ? workspace.unifiedInstances.length : "—" }}
         </span>
-      </div>
-      <div class="metric-tile">
-        <span class="metric-label">{{ t("home.statRunning") }}</span>
-        <span class="metric-value">
+      </button>
+
+      <button type="button" class="metric-tile home-kpi" @click="router.push('/instances')">
+        <span class="metric-label">
+          <span>{{ t("home.statRunning") }}</span>
+          <Activity :size="15" :class="runningCount > 0 ? 'text-ok' : 'text-muted'" aria-hidden="true" />
+        </span>
+        <span class="metric-value" :class="runningCount > 0 ? 'text-ok' : ''">
           {{ workspace.snapshotLoaded ? runningCount : "—" }}
         </span>
-      </div>
-      <div class="metric-tile">
-        <span class="metric-label">{{ t("home.statTasks") }}</span>
+      </button>
+
+      <button type="button" class="metric-tile home-kpi" @click="router.push('/downloads')">
+        <span class="metric-label">
+          <span>{{ t("home.statTasks") }}</span>
+          <ListChecks :size="15" class="text-muted" aria-hidden="true" />
+        </span>
         <span class="metric-value">
           {{ connection.isRemote ? "—" : workspace.snapshotLoaded ? workspace.activeTasks.length : "—" }}
         </span>
-      </div>
-      <div class="metric-tile">
-        <span class="metric-label">{{ t("home.statRuntimes") }}</span>
-        <span class="metric-value">
-          {{ connection.hasCapability("runtime.inventory") ? workspace.runtimes.length : "—" }}
+      </button>
+
+      <button type="button" class="metric-tile home-kpi" @click="router.push('/environment')">
+        <span class="metric-label">
+          <span>{{ t("home.statRuntimes") }}</span>
+          <CheckCircle2 :size="15" class="text-muted" aria-hidden="true" />
         </span>
-      </div>
+        <span class="metric-value">
+          {{ connection.hasCapability("runtime.inventory") ? healthyRuntimeCount : "—" }}
+        </span>
+      </button>
     </section>
 
     <div class="grid-2">
-      <!-- Instances Summary -->
+      <!-- Instances Summary with inline quick controls -->
       <section class="panel">
         <div class="panel-header">
           <h2 class="panel-title">{{ t("home.recentInstances") }}</h2>
@@ -166,8 +240,8 @@ onMounted(() => {
         </div>
         <div class="panel-body">
           <div v-if="!workspace.snapshotLoaded" class="stack-sm">
-            <div class="skeleton" style="height: 48px" />
-            <div class="skeleton" style="height: 48px" />
+            <div class="skeleton" style="height: 60px" />
+            <div class="skeleton" style="height: 60px" />
           </div>
           <EmptyState
             v-else-if="workspace.unifiedInstances.length === 0"
@@ -185,27 +259,76 @@ onMounted(() => {
             </template>
           </EmptyState>
           <div v-else class="stack-sm">
-            <button
+            <div
               v-for="inst in workspace.unifiedInstances.slice(0, 6)"
               :key="inst.id"
-              type="button"
-              class="instance-mini-row"
-              @click="router.push(`/instances/${inst.id}`)"
+              class="instance-home-card"
             >
-              <div class="stack-sm" style="gap: 3px; min-width: 0; flex: 1">
+              <div class="instance-home-main" @click="router.push(`/instances/${inst.id}`)">
                 <div class="row-wrap">
                   <span class="truncate" style="font-weight: 600">{{ inst.name }}</span>
-                  <span class="badge">{{ inst.framework }}</span>
+                  <span class="badge badge-accent">{{ inst.framework }}</span>
                 </div>
                 <span class="text-xs text-muted mono truncate">
                   {{ inst.projectPath || t("instances.hiddenPath") }}
                 </span>
+                <div class="row-wrap text-xs text-muted" style="margin-top: 2px">
+                  <span class="row" style="gap: 4px">
+                    <span>{{ t("instances.observedState") }}:</span>
+                    <StatusBadge :status="inst.observedState" />
+                  </span>
+                  <span class="row" style="gap: 4px">
+                    <span>Bridge:</span>
+                    <StatusBadge :status="inst.bridgeConnectivity" />
+                  </span>
+                </div>
               </div>
-              <div class="row">
-                <StatusBadge :status="inst.observedState" />
-                <StatusBadge :status="inst.bridgeConnectivity" />
+
+              <div v-if="canLifecycle" class="row" style="flex-shrink: 0">
+                <UiTooltip
+                  v-if="['stopped', 'failed', 'unknown'].includes(inst.observedState)"
+                  :text="t('actions.start')"
+                >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-soft btn-icon"
+                    :disabled="busyInstanceId !== null"
+                    :aria-label="`${t('actions.start')} ${inst.name}`"
+                    @click.stop="quickLifecycle(inst, 'start')"
+                  >
+                    <Play :size="13" aria-hidden="true" />
+                  </button>
+                </UiTooltip>
+                <UiTooltip
+                  v-if="inst.observedState === 'running'"
+                  :text="t('actions.restart')"
+                >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-icon"
+                    :disabled="busyInstanceId !== null"
+                    :aria-label="`${t('actions.restart')} ${inst.name}`"
+                    @click.stop="quickLifecycle(inst, 'restart')"
+                  >
+                    <RotateCw :size="13" aria-hidden="true" />
+                  </button>
+                </UiTooltip>
+                <UiTooltip
+                  v-if="['running', 'starting', 'backoff'].includes(inst.observedState)"
+                  :text="t('actions.stop')"
+                >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger btn-icon"
+                    :disabled="busyInstanceId !== null"
+                    :aria-label="`${t('actions.stop')} ${inst.name}`"
+                    @click.stop="quickLifecycle(inst, 'stop')"
+                  >
+                    <Square :size="12" aria-hidden="true" />
+                  </button>
+                </UiTooltip>
               </div>
-            </button>
+            </div>
           </div>
         </div>
       </section>
@@ -232,6 +355,7 @@ onMounted(() => {
               compact
               @cancel="cancelTask"
               @open-network="router.push('/settings')"
+              @open-instance="(id) => router.push(`/instances/${id}`)"
             />
           </div>
         </section>
@@ -239,14 +363,25 @@ onMounted(() => {
         <section class="panel">
           <div class="panel-header">
             <h2 class="panel-title">{{ t("home.envSummaryTitle") }}</h2>
-            <button
-              type="button"
-              class="btn btn-sm btn-ghost"
-              @click="connection.resyncNow()"
-            >
-              <RefreshCw :size="13" aria-hidden="true" />
-              {{ t("actions.refresh") }}
-            </button>
+            <div class="row">
+              <button
+                v-if="!connection.isRemote"
+                type="button"
+                class="btn btn-sm btn-ghost"
+                @click="router.push('/environment')"
+              >
+                {{ t("home.quickEnvironment") }}
+                <ArrowRight :size="13" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost btn-icon"
+                :aria-label="t('actions.refresh')"
+                @click="connection.resyncNow()"
+              >
+                <RefreshCw :size="13" aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div class="panel-body">
             <div class="kv-grid">
@@ -271,23 +406,55 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.instance-mini-row {
+.home-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-surface-subtle) 100%);
+}
+
+.home-title {
+  font-size: 22px;
+}
+
+.home-kpi {
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+
+.home-kpi:hover {
+  transform: translateY(-2px);
+}
+
+.instance-home-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-subtle);
-  text-align: left;
   transition: background var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-spring);
 }
 
-.instance-mini-row:hover {
+.instance-home-card:hover {
   background: var(--bg-surface-hover);
   border-color: var(--border-strong);
+}
+
+.instance-home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
 }
 </style>

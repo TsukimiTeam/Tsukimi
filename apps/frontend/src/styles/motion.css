@@ -1,18 +1,63 @@
 .route-viewport { min-height: 100%; }
-.page-enter-active { transition: opacity 180ms var(--ease-standard), transform 180ms var(--ease-standard); }
-.page-leave-active { transition: opacity 90ms var(--ease-standard); pointer-events: none; }
-.page-enter-from { opacity: 0; transform: translateY(6px); }
+.page-enter-active { transition: opacity 200ms var(--ease-spring), transform 200ms var(--ease-spring); }
+.page-leave-active { transition: opacity 95ms var(--ease-standard); pointer-events: none; }
+.page-enter-from { opacity: 0; transform: translateY(8px); }
 .page-leave-to { opacity: 0; }
-.dialog-enter-active, .dialog-leave-active { transition: opacity 160ms var(--ease-standard); }
+
+.dialog-enter-active, .dialog-leave-active { transition: opacity 180ms var(--ease-standard); }
 .dialog-enter-active .modal-card, .dialog-enter-active .palette-card,
-.dialog-leave-active .modal-card, .dialog-leave-active .palette-card { transition: transform 160ms var(--ease-standard); }
+.dialog-leave-active .modal-card, .dialog-leave-active .palette-card { transition: transform 200ms var(--ease-spring); }
 .dialog-enter-from, .dialog-leave-to, .drawer-enter-from, .drawer-leave-to { opacity: 0; }
 .dialog-enter-from .modal-card, .dialog-enter-from .palette-card,
-.dialog-leave-to .modal-card, .dialog-leave-to .palette-card { transform: translateY(8px) scale(.99); }
+.dialog-leave-to .modal-card, .dialog-leave-to .palette-card { transform: translateY(10px) scale(.985); }
+
 .drawer-enter-active, .drawer-leave-active { transition: opacity 220ms var(--ease-standard); }
-.drawer-enter-active .drawer-panel, .drawer-leave-active .drawer-panel { transition: transform 220ms var(--ease-standard); }
-.drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: translateX(24px); }
+.drawer-enter-active .drawer-panel, .drawer-leave-active .drawer-panel { transition: transform 240ms var(--ease-spring); }
+.drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: translateX(28px); }
 .dialog-leave-active, .drawer-leave-active { pointer-events: none; }
+
+.popover-enter-active { transition: opacity 140ms var(--ease-spring), transform 140ms var(--ease-spring); }
+.popover-leave-active { transition: opacity 100ms var(--ease-standard), transform 100ms var(--ease-standard); pointer-events: none; }
+.popover-enter-from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+.popover-leave-to { opacity: 0; transform: translateY(-2px) scale(0.99); }
+
+.tooltip-enter-active { transition: opacity 110ms var(--ease-standard), transform 110ms var(--ease-spring); }
+.tooltip-leave-active { transition: opacity 80ms var(--ease-standard); pointer-events: none; }
+.tooltip-enter-from { opacity: 0; transform: translateY(3px) scale(0.97); }
+.tooltip-leave-to { opacity: 0; }
+
+.toast-enter-active { transition: opacity 220ms var(--ease-spring), transform 220ms var(--ease-spring); }
+.toast-leave-active { transition: opacity 150ms var(--ease-standard), transform 150ms var(--ease-standard); }
+.toast-move { transition: transform 200ms var(--ease-spring); }
+.toast-enter-from { opacity: 0; transform: translateX(18px) scale(0.97); }
+.toast-leave-to { opacity: 0; transform: translateX(14px) scale(0.97); }
+
+.float-bar-enter-active { transition: opacity 200ms var(--ease-spring), transform 220ms var(--ease-spring); }
+.float-bar-leave-active { transition: opacity 140ms var(--ease-standard), transform 140ms var(--ease-standard); pointer-events: none; }
+.float-bar-enter-from, .float-bar-leave-to { opacity: 0; transform: translate(-50%, 16px) scale(0.98); }
+
+.fade-slide-enter-active { transition: opacity 170ms var(--ease-spring), transform 170ms var(--ease-spring); }
+.fade-slide-leave-active { transition: opacity 110ms var(--ease-standard); }
+.fade-slide-enter-from { opacity: 0; transform: translateY(5px); }
+.fade-slide-leave-to { opacity: 0; }
+
+@keyframes tsukimi-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.84); }
+}
+
+.badge-dot-pulse {
+  animation: tsukimi-pulse-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes tsukimi-spin {
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: tsukimi-spin 0.9s linear infinite;
+}
+
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
   animation-duration: .01ms !important;
   animation-iteration-count: 1 !important;
@@ -21,5 +66,7 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 }
 @media (prefers-reduced-motion: reduce) {
   .page-enter-from, .dialog-enter-from .modal-card, .dialog-enter-from .palette-card,
-  .drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel { transform: none; }
+  .drawer-enter-from .drawer-panel, .drawer-leave-to .drawer-panel,
+  .popover-enter-from, .popover-leave-to, .tooltip-enter-from,
+  .toast-enter-from, .toast-leave-to, .fade-slide-enter-from { transform: none; }
 }

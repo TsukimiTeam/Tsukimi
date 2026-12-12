@@ -13,6 +13,9 @@ import type {
 } from "@tsukimi/types";
 import { ExternalLink, ShieldAlert, CheckCircle2, RefreshCw, Save } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiSplitButton, { type SplitAction } from "@/components/ui/UiSplitButton.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 
 const props = defineProps<{
   form: GuobaForm;
@@ -25,7 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   validate: [changes: GuobaChanges];
-  save: [payload: { changes: GuobaChanges; hasSensitiveChanges: boolean }];
+  save: [payload: { changes: GuobaChanges; hasSensitiveChanges: boolean; restartAfter?: boolean }];
 }>();
 
 const { t } = useI18n();
@@ -107,6 +110,34 @@ const hasSensitiveChanges = computed(() =>
   ),
 );
 
+const saveDisabledReason = computed(() => {
+  if (props.disabled) return t("errorCodes.GUOBA_OFFLINE");
+  if (!props.form.writable) return t("status.unsupported");
+  if (!hasChanges.value) return t("config.noChangesTooltip");
+  return undefined;
+});
+
+const saveSplitActions = computed<SplitAction[]>(() => [
+  {
+    id: "hot",
+    label: t("config.saveHotReload"),
+    description: t("config.hotReloadDesc"),
+  },
+  {
+    id: "restart",
+    label: t("config.saveAndRestart"),
+    description: t("config.writeAndRestartDesc"),
+  },
+]);
+
+function handleSplitAction(id: string): void {
+  emit("save", {
+    changes: currentChanges.value,
+    hasSensitiveChanges: hasSensitiveChanges.value,
+    restartAfter: id === "restart",
+  });
+}
+
 function isVisible(field: GuobaField): boolean {
   if (field.id && Object.hasOwn(dynamicVisible.value, field.id)) {
     return dynamicVisible.value[field.id] ?? field.visible;
@@ -128,6 +159,14 @@ function optionsFor(field: GuobaField): GuobaOption[] {
   return field.options ?? [];
 }
 
+function selectOptionsFor(field: GuobaField): SelectOption[] {
+  return optionsFor(field).map((opt) => ({
+    value: String(opt.value),
+    label: opt.label,
+    disabled: opt.disabled,
+  }));
+}
+
 function issuesFor(fieldId: string | null): string[] {
   if (!fieldId || !props.validation) return [];
   return props.validation.issues.filter((i) => i.field === fieldId).map((i) => i.code);
@@ -139,7 +178,6 @@ async function resolveDynamic(field: GuobaField, target: GuobaTarget): Promise<v
   resolvingField.value = `${field.id}:${target}`;
   try {
     const result = await props.resolveField(field.id, target, buildChanges());
-    // Discard stale/late response if form reset or switched
     if (gen !== resolveGeneration.value) return;
     if (target === "options" && Array.isArray(result)) {
       dynamicOptions.value = { ...dynamicOptions.value, [field.id]: result };
@@ -161,7 +199,6 @@ function markChanged(fieldId: string, value: GuobaJson): void {
   nextDirty.add(fieldId);
   dirtyFields.value = nextDirty;
 
-  // Trigger dependent dynamic fields
   for (const depField of props.form.fields) {
     if (depField.id && depField.dependsOn.includes(fieldId)) {
       for (const target of depField.dynamic) {
@@ -171,6 +208,12 @@ function markChanged(fieldId: string, value: GuobaJson): void {
       }
     }
   }
+}
+
+function onSelectChange(field: GuobaField, raw: string): void {
+  if (!field.id) return;
+  const matched = optionsFor(field).find((o) => String(o.value) === raw);
+  markChanged(field.id, matched ? matched.value : raw);
 }
 
 function onArrayInput(fieldId: string, raw: string): void {
@@ -222,31 +265,38 @@ function isSafeHttpsLink(link: string | null): boolean {
       <div class="stack-sm" style="gap: 2px">
         <div class="row-wrap">
           <h3 class="panel-title">{{ form.plugin.title }}</h3>
-          <StatusBadge :status="form.writable ? 'available' : 'unsupported'" :label="form.writable ? 'writable' : 'read-only'" />
+          <StatusBadge :status="form.writable ? 'available' : 'unsupported'" :label="form.writable ? '可写入' : '只读'" />
         </div>
         <p v-if="form.plugin.description" class="text-xs text-secondary" style="margin: 0">
           {{ form.plugin.description }}
         </p>
       </div>
       <div class="row-wrap">
-        <button
-          type="button"
-          class="btn btn-sm"
-          :disabled="disabled || !hasChanges"
-          @click="emit('validate', currentChanges)"
+        <UiTooltip :text="disabled ? t('errorCodes.GUOBA_OFFLINE') : !hasChanges ? t('config.noChangesTooltip') : undefined">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="disabled || !hasChanges"
+            @click="emit('validate', currentChanges)"
+          >
+            <CheckCircle2 :size="13" aria-hidden="true" />
+            {{ t("config.guobaValidate") }}
+          </button>
+        </UiTooltip>
+        <UiSplitButton
+          :label="saving ? t('actions.saving') : t('config.saveHotReload')"
+          size="sm"
+          :disabled="disabled || !form.writable || !hasChanges"
+          :disabled-reason="saveDisabledReason"
+          :loading="saving"
+          :actions="saveSplitActions"
+          @click="handleSplitAction('hot')"
+          @action="handleSplitAction"
         >
-          <CheckCircle2 :size="13" aria-hidden="true" />
-          {{ t("config.guobaValidate") }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-sm btn-primary"
-          :disabled="disabled || !form.writable || !hasChanges || saving"
-          @click="emit('save', { changes: currentChanges, hasSensitiveChanges })"
-        >
-          <Save :size="13" aria-hidden="true" />
-          {{ saving ? t("actions.saving") : t("config.guobaSave") }}
-        </button>
+          <template #icon>
+            <Save :size="13" aria-hidden="true" />
+          </template>
+        </UiSplitButton>
       </div>
     </div>
 
@@ -306,7 +356,7 @@ function isSafeHttpsLink(link: string | null): boolean {
                 @click="resolveDynamic(field, 'options')"
               >
                 <RefreshCw :size="12" aria-hidden="true" />
-                Options
+                {{ t("actions.refresh") }}
               </button>
             </div>
           </div>
@@ -365,7 +415,7 @@ function isSafeHttpsLink(link: string | null): boolean {
             class="input mono"
             autocomplete="new-password"
             :value="typeof draft[field.id] === 'string' ? draft[field.id] : ''"
-            :placeholder="maskedSet.has(field.id) ? '•••••••• (leave blank to keep unchanged)' : ''"
+            :placeholder="maskedSet.has(field.id) ? '•••••••• (留空保持原值)' : ''"
             :disabled="disabled || field.readOnly"
             @input="markChanged(field.id, ($event.target as HTMLInputElement).value)"
           />
@@ -380,30 +430,15 @@ function isSafeHttpsLink(link: string | null): boolean {
             @input="markChanged(field.id, ($event.target as HTMLTextAreaElement).value)"
           />
 
-          <!-- Select -->
-          <select
+          <!-- Select (UiSelect!) -->
+          <UiSelect
             v-else-if="field.component === 'select'"
             :id="`guoba-${field.id}`"
-            class="select"
-            :value="String(draft[field.id] ?? '')"
+            :model-value="String(draft[field.id] ?? '')"
+            :options="selectOptionsFor(field)"
             :disabled="disabled || field.readOnly"
-            @change="
-              (() => {
-                const raw = ($event.target as HTMLSelectElement).value;
-                const matched = optionsFor(field).find((o) => String(o.value) === raw);
-                markChanged(field.id, matched ? matched.value : raw);
-              })()
-            "
-          >
-            <option
-              v-for="opt in optionsFor(field)"
-              :key="String(opt.value)"
-              :value="String(opt.value)"
-              :disabled="opt.disabled"
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+            @update:model-value="(val) => onSelectChange(field, val)"
+          />
 
           <!-- Multi-Select -->
           <div v-else-if="field.component === 'multi-select'" class="row-wrap">
@@ -498,7 +533,7 @@ function isSafeHttpsLink(link: string | null): boolean {
           />
 
           <div v-if="issuesFor(field.id).length > 0" class="field-error">
-            Validation: {{ issuesFor(field.id).join(", ") }}
+            {{ issuesFor(field.id).join(", ") }}
           </div>
         </div>
       </template>

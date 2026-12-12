@@ -36,8 +36,20 @@ pub(crate) fn is_runtime_route(parts: &[&str]) -> bool {
     )
 }
 
+fn enum_stage_name<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|item| item.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "working".into())
+}
+
+fn artifact_progress_for(progress: DownloadProgress, stage: String) -> Value {
+    json!({"completed":progress.downloaded_bytes,"total":progress.total_bytes,"unit":"bytes","stage":stage,"bytes":progress.downloaded_bytes,"totalBytes":progress.total_bytes,"speedBytesPerSecond":progress.bytes_per_second,"etaSeconds":progress.eta_seconds})
+}
+
 fn artifact_progress(progress: DownloadProgress) -> Value {
-    json!({"completed":progress.downloaded_bytes,"total":progress.total_bytes,"unit":"bytes","stage":progress.phase,"bytes":progress.downloaded_bytes,"totalBytes":progress.total_bytes,"speedBytesPerSecond":progress.bytes_per_second,"etaSeconds":progress.eta_seconds})
+    let stage = enum_stage_name(&progress.phase);
+    artifact_progress_for(progress, stage)
 }
 
 #[derive(Deserialize)]
@@ -963,12 +975,15 @@ impl Engine {
                 Provider::Pnpm => 2,
                 _ => 1,
             });
+            let total_items = manifests.len();
             let mut installed_ids = Vec::new();
-            for manifest in manifests {
+            for (index, manifest) in manifests.into_iter().enumerate() {
                 if cancelled.load(Ordering::Acquire) {
                     break;
                 }
+                let item_prefix = format!("runtime:{}/{}:{}", index + 1, total_items, manifest.id);
                 if let Some(existing)=sqlx::query_scalar::<_,String>("SELECT installed FROM runtime_inventory WHERE manifest_id=? AND ownership='managed' ORDER BY position DESC LIMIT 1").bind(&manifest.id).fetch_optional(self.pool()).await? {
+                    let _ = sender.try_send(json!({"completed":index,"total":total_items,"unit":"items","stage":format!("{item_prefix}:health_check"),"bytes":0,"totalBytes":null,"speedBytesPerSecond":null,"etaSeconds":null}));
                     let existing:Installed=serde_json::from_str(&existing)?;
                     let node=self.node_path(manifest.provider, &work.actor, cancellation.clone()).await?;
                     let health = manager.health(&existing,node.as_deref(),cancellation.clone()).await;
@@ -985,15 +1000,23 @@ impl Engine {
                 } else if cached.exists() {
                     cached
                 } else {
-                    self.download_archive(&downloader, &manifest, cancelled.clone(), &sender)
-                        .await?
+                    self.download_archive(
+                        &downloader,
+                        &manifest,
+                        cancelled.clone(),
+                        &sender,
+                        Some(&item_prefix),
+                    )
+                    .await?
                 };
                 let node = self
                     .node_path(manifest.provider, &work.actor, cancellation.clone())
                     .await?;
                 let output = sender.clone();
+                let stage_prefix = item_prefix.clone();
                 let progress = Arc::new(move |update: RuntimeProgress| {
-                    let _=output.try_send(json!({"completed":0,"total":1,"unit":"items","stage":update.stage,"bytes":update.bytes,"totalBytes":update.total_bytes,"speedBytesPerSecond":null,"etaSeconds":null}));
+                    let stage_name = enum_stage_name(&update.stage);
+                    let _=output.try_send(json!({"completed":index,"total":total_items,"unit":"items","stage":format!("{stage_prefix}:{stage_name}"),"bytes":update.bytes,"totalBytes":update.total_bytes,"speedBytesPerSecond":null,"etaSeconds":null}));
                 });
                 let installed = manager
                     .install_archive(
@@ -1100,17 +1123,25 @@ impl Engine {
                     .ok_or_else(|| CoreError::invalid("Only managed runtimes can be repaired"))?;
                 let manifest = catalog_manifest(&old.manifest_id)?;
                 let cached = manager.cache_path(&manifest)?;
+                let repair_prefix = format!("runtime:1/1:{}", manifest.id);
                 let archive = if cached.exists() {
                     cached
                 } else {
-                    self.download_archive(&downloader, &manifest, cancelled, &sender)
-                        .await?
+                    self.download_archive(
+                        &downloader,
+                        &manifest,
+                        cancelled,
+                        &sender,
+                        Some(&repair_prefix),
+                    )
+                    .await?
                 };
                 let node = self
                     .node_path(manifest.provider, &work.actor, cancellation.clone())
                     .await?;
                 let progress = Arc::new(move |update: RuntimeProgress| {
-                    let _=sender.try_send(json!({"completed":0,"total":1,"unit":"items","stage":update.stage,"bytes":update.bytes,"totalBytes":update.total_bytes,"speedBytesPerSecond":null,"etaSeconds":null}));
+                    let stage_name = enum_stage_name(&update.stage);
+                    let _=sender.try_send(json!({"completed":0,"total":1,"unit":"items","stage":format!("{repair_prefix}:{stage_name}"),"bytes":update.bytes,"totalBytes":update.total_bytes,"speedBytesPerSecond":null,"etaSeconds":null}));
                 });
                 let installed = manager
                     .install_archive(&manifest, &archive, node.as_deref(), cancellation, progress)
@@ -1133,6 +1164,7 @@ impl Engine {
         manifest: &Manifest,
         cancelled: Arc<AtomicBool>,
         sender: &tokio::sync::mpsc::Sender<Value>,
+        stage_prefix: Option<&str>,
     ) -> Result<PathBuf> {
         let mut sources = vec![DownloadSource {
             url: manifest.source.clone(),
@@ -1157,9 +1189,15 @@ impl Engine {
             category,
         };
         let output = sender.clone();
+        let prefix = stage_prefix.map(str::to_owned);
         let receipt = downloader
             .download(&request, cancelled, move |progress| {
-                let _ = output.try_send(artifact_progress(progress));
+                let phase_name = enum_stage_name(&progress.phase);
+                let stage = match &prefix {
+                    Some(prefix) => format!("{prefix}:{phase_name}"),
+                    None => phase_name,
+                };
+                let _ = output.try_send(artifact_progress_for(progress, stage));
             })
             .await?;
         Ok(receipt.path)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ApiError } from "@tsukimi/sdk";
 import type {
@@ -26,6 +26,9 @@ import {
   RotateCcw,
   Eye,
   Save,
+  Info,
+  Plug,
+  RotateCw,
 } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
@@ -33,18 +36,28 @@ import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import TextDiffViewer from "@/components/ui/TextDiffViewer.vue";
 import GuobaDynamicForm from "@/components/config/GuobaDynamicForm.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiSplitButton, { type SplitAction } from "@/components/ui/UiSplitButton.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
 import { formatShortId, formatTimestamp, newIdempotencyKey, utf8ByteLength } from "@/utils/format";
 
 const route = useRoute();
+const router = useRouter();
 const { t, locale } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
 const toast = useToastStore();
 
 const instanceId = computed(() => String(route.params.id ?? ""));
+const currentInstance = computed(() =>
+  workspace.unifiedInstances.find((i) => i.id === instanceId.value) ?? null,
+);
+const isRunning = computed(() => currentInstance.value?.observedState === "running");
+const canLifecycle = computed(() => connection.hasCapability("instance.lifecycle"));
+
 const activeTab = ref<"profile" | "guoba" | "offline">("profile");
 const error = ref<unknown>(null);
 
@@ -74,7 +87,8 @@ const guobaValidation = ref<GuobaValidation | null>(null);
 const guobaLoading = ref(false);
 const guobaSaving = ref(false);
 const guobaSaveUncertain = ref(false);
-const pendingGuobaSave = ref<{ changes: GuobaChanges; hasSensitiveChanges: boolean } | null>(null);
+const reconnectingBridge = ref(false);
+const pendingGuobaSave = ref<{ changes: GuobaChanges; hasSensitiveChanges: boolean; restartAfter?: boolean } | null>(null);
 
 const grantDraft = ref<{ pluginId: string; sha256: string; enabled: boolean; allowSecrets: boolean } | null>(null);
 const grantSubmitting = ref(false);
@@ -85,7 +99,17 @@ const isGuobaLive = computed(
     bridge.value.runtime.capabilities.includes("guoba.config"),
 );
 
-// Tab 3: Offline YAML/JSON/TOML Editor
+const guobaPluginOptions = computed<SelectOption[]>(() => [
+  { value: "", label: t("common.select") },
+  ...grants.value.map((g) => ({
+    value: g.pluginId,
+    label: g.pluginId,
+    badge: g.allowSecrets ? "secrets" : undefined,
+    badgeTone: g.allowSecrets ? ("warn" as const) : undefined,
+  })),
+]);
+
+// Tab 3: Offline / Hot-Reload YAML/JSON/TOML Editor
 const offlinePath = ref("config/config/bot.yaml");
 const offlineDoc = ref<ConfigDocument | null>(null);
 const offlineDraft = ref("");
@@ -94,11 +118,47 @@ const offlinePreview = ref<ConfigDocumentPreview | null>(null);
 const offlineHistory = ref<ConfigDocumentBackup[]>([]);
 const offlineLoading = ref(false);
 const offlineWriting = ref(false);
-const showOfflineWriteModal = ref(false);
 const pendingRestore = ref<ConfigDocumentBackup | null>(null);
 
 const offlineBytes = computed(() => utf8ByteLength(offlineDraft.value));
 const offlineOverLimit = computed(() => offlineBytes.value > 8192);
+const offlineDirty = computed(
+  () => offlineDoc.value !== null && offlineDraft.value !== offlineDoc.value.content,
+);
+
+const offlineSaveDisabledReason = computed(() => {
+  if (!offlineDoc.value) return t("config.noFileLoadedTooltip");
+  if (offlineOverLimit.value) return t("config.exceedsLimitTooltip");
+  if (!offlineDirty.value) return t("config.noChangesTooltip");
+  return undefined;
+});
+
+const offlineSplitActions = computed<SplitAction[]>(() => [
+  {
+    id: "hot",
+    label: t("config.hotReloadWrite"),
+    description: t("config.hotReloadDesc"),
+    badge: locale.value === "zh-CN" ? "默认" : "Default",
+  },
+  {
+    id: "stop",
+    label: t("config.stopAndWrite"),
+    description: t("config.stopAndWriteDesc"),
+    disabled: !isRunning.value || !canLifecycle.value,
+    disabledReason: !isRunning.value ? t("adapters.disabledRunningRequired") : t("capabilities.defaultUnsupported"),
+  },
+  {
+    id: "restart",
+    label: t("config.writeAndRestart"),
+    description: t("config.writeAndRestartDesc"),
+    disabled: !isRunning.value || !canLifecycle.value,
+    disabledReason: !isRunning.value ? t("adapters.disabledRunningRequired") : t("capabilities.defaultUnsupported"),
+  },
+]);
+
+watch([offlineDraft, allowFormatChange], () => {
+  offlinePreview.value = null;
+});
 
 async function loadProfile(): Promise<void> {
   if (!connection.hasCapability("config.profile")) return;
@@ -132,6 +192,24 @@ async function loadGuobaOverview(): Promise<void> {
     error.value = err;
   } finally {
     guobaLoading.value = false;
+  }
+}
+
+async function reconnectBridgeForGuoba(): Promise<void> {
+  if (!canLifecycle.value || reconnectingBridge.value) return;
+  reconnectingBridge.value = true;
+  error.value = null;
+  try {
+    const accepted = isRunning.value
+      ? await connection.getClient().restartInstance(instanceId.value, { confirmed: true }, newIdempotencyKey())
+      : await connection.getClient().startInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+    toast.push("info", t("config.guobaReconnectBridge"), currentInstance.value?.name);
+    await workspace.followTask(accepted.taskId);
+    await loadGuobaOverview();
+  } catch (err) {
+    error.value = err;
+  } finally {
+    reconnectingBridge.value = false;
   }
 }
 
@@ -202,6 +280,12 @@ async function loadSelectedGuobaForm(): Promise<void> {
   }
 }
 
+watch(selectedGuobaPlugin, (pluginId) => {
+  if (pluginId && isGuobaLive.value) {
+    void loadSelectedGuobaForm();
+  }
+});
+
 async function resolveGuobaField(
   field: string,
   target: GuobaTarget,
@@ -231,8 +315,18 @@ async function validateGuoba(changes: GuobaChanges): Promise<void> {
   }
 }
 
-async function confirmGuobaSave(payload: { confirmedSensitive: boolean }): Promise<void> {
+function handleGuobaSaveRequest(payload: { changes: GuobaChanges; hasSensitiveChanges: boolean; restartAfter?: boolean }): void {
+  if (payload.hasSensitiveChanges) {
+    pendingGuobaSave.value = payload;
+  } else {
+    pendingGuobaSave.value = payload;
+    void executeGuobaSave({ confirmedSensitive: false });
+  }
+}
+
+async function executeGuobaSave(consent: { confirmedSensitive: boolean }): Promise<void> {
   if (!pendingGuobaSave.value || !guobaConfig.value) return;
+  const { changes, hasSensitiveChanges, restartAfter } = pendingGuobaSave.value;
   guobaSaving.value = true;
   error.value = null;
   try {
@@ -240,19 +334,29 @@ async function confirmGuobaSave(payload: { confirmedSensitive: boolean }): Promi
       instanceId.value,
       {
         pluginId: selectedGuobaPlugin.value,
-        changes: pendingGuobaSave.value.changes,
+        changes,
         revision: guobaConfig.value.revision,
         confirmed: true,
-        confirmedSensitive: pendingGuobaSave.value.hasSensitiveChanges
-          ? payload.confirmedSensitive
-          : false,
+        confirmedSensitive: hasSensitiveChanges ? consent.confirmedSensitive : false,
       },
       newIdempotencyKey(),
     );
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: instanceId.value,
+      ...(currentInstance.value ? { instanceName: currentInstance.value.name } : {}),
+      targetLabel: selectedGuobaPlugin.value,
+    });
     pendingGuobaSave.value = null;
     const finished = await workspace.followTask(accepted.taskId);
     if (finished.state === "succeeded") {
-      toast.push("ok", t("config.guobaSave"));
+      toast.push("ok", t("config.guobaSave"), selectedGuobaPlugin.value);
+      if (restartAfter && isRunning.value && canLifecycle.value) {
+        const restartAccepted = await connection
+          .getClient()
+          .restartInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+        await workspace.followTask(restartAccepted.taskId);
+        toast.push("ok", t("taskKinds.instance_restart"), currentInstance.value?.name);
+      }
       await loadSelectedGuobaForm();
     } else if (finished.error) {
       if (finished.error.code === "GUOBA_SAVE_UNCERTAIN") {
@@ -270,7 +374,7 @@ async function confirmGuobaSave(payload: { confirmedSensitive: boolean }): Promi
   }
 }
 
-// Offline editor operations
+// Offline / Hot-Reload editor operations
 function openOfflinePath(path: string): void {
   offlinePath.value = path;
   activeTab.value = "offline";
@@ -329,12 +433,21 @@ async function previewOfflineEdit(): Promise<void> {
   }
 }
 
-async function confirmOfflineWrite(): Promise<void> {
-  if (!offlineDoc.value) return;
+async function writeOffline(mode: "hot" | "stop" | "restart"): Promise<void> {
+  if (!offlineDoc.value || offlineOverLimit.value || !offlineDirty.value || offlineWriting.value) return;
   offlineWriting.value = true;
   error.value = null;
   try {
-    const accepted = await connection.getClient().writeConfigDocument(
+    const client = connection.getClient();
+    if (mode === "stop" && isRunning.value && canLifecycle.value) {
+      const stopAccepted = await client.stopInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+      const stopDone = await workspace.followTask(stopAccepted.taskId);
+      if (stopDone.state !== "succeeded") {
+        throw stopDone.error ?? new Error(t("taskKinds.instance_stop"));
+      }
+    }
+
+    const accepted = await client.writeConfigDocument(
       instanceId.value,
       {
         confirmed: true,
@@ -348,14 +461,31 @@ async function confirmOfflineWrite(): Promise<void> {
       },
       newIdempotencyKey(),
     );
-    showOfflineWriteModal.value = false;
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: instanceId.value,
+      ...(currentInstance.value ? { instanceName: currentInstance.value.name } : {}),
+      targetLabel: offlineDoc.value.path,
+    });
     const finished = await workspace.followTask(accepted.taskId);
-    if (finished.state === "succeeded") {
-      toast.push("ok", t("taskKinds.instance.configEdit"));
-      await readOfflineFile();
-    } else if (finished.error) {
-      error.value = finished.error;
+    if (finished.state !== "succeeded") {
+      if (finished.error) error.value = finished.error;
+      return;
     }
+
+    if (mode === "restart" && isRunning.value && canLifecycle.value) {
+      const restartAccepted = await client.restartInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+      workspace.setTaskHint?.(restartAccepted.taskId, {
+        instanceId: instanceId.value,
+        ...(currentInstance.value ? { instanceName: currentInstance.value.name } : {}),
+      });
+      await workspace.followTask(restartAccepted.taskId);
+      toast.push("ok", t("config.writeAndRestart"), offlineDoc.value.path);
+    } else if (mode === "stop") {
+      toast.push("ok", t("config.stopAndWrite"), offlineDoc.value.path);
+    } else {
+      toast.push("ok", t("taskKinds.instance_configEdit"), offlineDoc.value.path);
+    }
+    await readOfflineFile();
   } catch (err) {
     error.value = err;
   } finally {
@@ -381,7 +511,7 @@ async function confirmOfflineRestore(): Promise<void> {
     pendingRestore.value = null;
     const finished = await workspace.followTask(accepted.taskId);
     if (finished.state === "succeeded") {
-      toast.push("ok", t("actions.restore"));
+      toast.push("ok", t("actions.restore"), offlineDoc.value.path);
       await readOfflineFile();
     } else if (finished.error) {
       error.value = finished.error;
@@ -430,11 +560,11 @@ onMounted(() => {
     <section v-if="activeTab === 'profile'" class="stack">
       <CapabilityGate capability="config.profile">
         <div class="row-between" style="flex-wrap: wrap">
-          <div class="row-wrap">
+          <div class="pill-tabs">
             <button
               type="button"
-              class="btn btn-sm"
-              :class="profileCategory === 'all' ? 'btn-primary' : ''"
+              class="pill-tab"
+              :class="{ active: profileCategory === 'all' }"
               @click="profileCategory = 'all'"
             >
               {{ t("tasks.filterAll") }}
@@ -443,15 +573,15 @@ onMounted(() => {
               v-for="cat in categories"
               :key="cat"
               type="button"
-              class="btn btn-sm"
-              :class="profileCategory === cat ? 'btn-primary' : ''"
+              class="pill-tab"
+              :class="{ active: profileCategory === cat }"
               @click="profileCategory = cat"
             >
               {{ cat }}
             </button>
           </div>
           <button type="button" class="btn btn-sm" :disabled="profileLoading" @click="loadProfile">
-            <RefreshCw :size="13" aria-hidden="true" />
+            <RefreshCw :size="13" :class="{ spin: profileLoading }" aria-hidden="true" />
             {{ t("actions.refresh") }}
           </button>
         </div>
@@ -461,12 +591,12 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Field</th>
-                  <th>Category</th>
-                  <th>Value</th>
-                  <th>Source</th>
-                  <th>Activation</th>
-                  <th>File</th>
+                  <th>{{ t("common.name") }}</th>
+                  <th>{{ t("common.type") }}</th>
+                  <th>{{ t("common.details") }}</th>
+                  <th>{{ t("common.source") }}</th>
+                  <th>{{ t("common.status") }}</th>
+                  <th>{{ t("common.path") }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -538,6 +668,24 @@ onMounted(() => {
               <button type="button" class="btn btn-sm" @click="activeTab = 'offline'">
                 {{ t("config.tabOffline") }}
               </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                @click="router.push(`/instances/${instanceId}/adapters`)"
+              >
+                <Plug :size="13" aria-hidden="true" />
+                {{ t("config.guobaGoToBridge") }}
+              </button>
+              <button
+                v-if="canLifecycle"
+                type="button"
+                class="btn btn-sm btn-primary"
+                :disabled="reconnectingBridge"
+                @click="reconnectBridgeForGuoba"
+              >
+                <RotateCw :size="13" :class="{ spin: reconnectingBridge }" aria-hidden="true" />
+                {{ t("config.guobaReconnectBridge") }}
+              </button>
             </div>
           </div>
         </div>
@@ -556,13 +704,16 @@ onMounted(() => {
                 <span class="mono" style="font-weight: 600">{{ g.pluginId }}</span>
                 <span class="text-xs text-muted mono">{{ formatShortId(g.sha256, 10) }}</span>
                 <span v-if="g.allowSecrets" class="badge badge-warn">secrets</span>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-danger"
-                  @click="grantDraft = { pluginId: g.pluginId, sha256: g.sha256, enabled: false, allowSecrets: false }"
-                >
-                  {{ t("actions.revoke") }}
-                </button>
+                <UiTooltip :text="isRunning ? t('adapters.disabledStopRequired') : undefined">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    :disabled="isRunning"
+                    @click="grantDraft = { pluginId: g.pluginId, sha256: g.sha256, enabled: false, allowSecrets: false }"
+                  >
+                    {{ t("actions.revoke") }}
+                  </button>
+                </UiTooltip>
               </div>
             </div>
 
@@ -570,10 +721,10 @@ onMounted(() => {
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Plugin</th>
-                    <th>Support File</th>
+                    <th>{{ t("common.name") }}</th>
+                    <th>{{ t("common.path") }}</th>
                     <th>SHA-256</th>
-                    <th>Grant</th>
+                    <th>{{ t("common.action") }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -585,20 +736,23 @@ onMounted(() => {
                     <td class="mono text-xs">{{ p.guobaSupportFile }}</td>
                     <td class="mono text-xs">{{ formatShortId(p.guobaSupportSha256, 14) }}</td>
                     <td>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-soft"
-                        @click="
-                          grantDraft = {
-                            pluginId: p.path.slice('plugins/'.length).split('/')[0]!,
-                            sha256: p.guobaSupportSha256!,
-                            enabled: true,
-                            allowSecrets: false,
-                          }
-                        "
-                      >
-                        {{ t("actions.enable") }}
-                      </button>
+                      <UiTooltip :text="isRunning ? t('adapters.disabledStopRequired') : undefined">
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-soft"
+                          :disabled="isRunning"
+                          @click="
+                            grantDraft = {
+                              pluginId: p.path.slice('plugins/'.length).split('/')[0]!,
+                              sha256: p.guobaSupportSha256!,
+                              enabled: true,
+                              allowSecrets: false,
+                            }
+                          "
+                        >
+                          {{ t("actions.enable") }}
+                        </button>
+                      </UiTooltip>
                     </td>
                   </tr>
                 </tbody>
@@ -610,21 +764,24 @@ onMounted(() => {
         <!-- Live Form Loader -->
         <div class="panel panel-body stack">
           <div class="row-wrap">
-            <select v-model="selectedGuobaPlugin" class="select" style="max-width: 280px">
-              <option value="">— Select granted plugin —</option>
-              <option v-for="g in grants" :key="g.pluginId" :value="g.pluginId">
-                {{ g.pluginId }}
-              </option>
-            </select>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="!isGuobaLive || !selectedGuobaPlugin || guobaLoading"
-              @click="loadSelectedGuobaForm"
-            >
-              <RefreshCw :size="13" aria-hidden="true" />
-              {{ t("config.guobaReadValues") }}
-            </button>
+            <div style="min-width: 240px">
+              <UiSelect
+                v-model="selectedGuobaPlugin"
+                :options="guobaPluginOptions"
+                :placeholder="t('common.select')"
+              />
+            </div>
+            <UiTooltip :text="!isGuobaLive ? t('errorCodes.GUOBA_OFFLINE') : !selectedGuobaPlugin ? t('common.select') : undefined">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="!isGuobaLive || !selectedGuobaPlugin || guobaLoading"
+                @click="loadSelectedGuobaForm"
+              >
+                <RefreshCw :size="13" :class="{ spin: guobaLoading }" aria-hidden="true" />
+                {{ t("config.guobaReadValues") }}
+              </button>
+            </UiTooltip>
           </div>
 
           <GuobaDynamicForm
@@ -636,15 +793,22 @@ onMounted(() => {
             :validation="guobaValidation"
             :resolve-field="resolveGuobaField"
             @validate="validateGuoba"
-            @save="(p) => (pendingGuobaSave = p)"
+            @save="handleGuobaSaveRequest"
           />
         </div>
       </CapabilityGate>
     </section>
 
-    <!-- Tab 3: Offline YAML/JSON/TOML Editor -->
+    <!-- Tab 3: Hot-Reload / Offline YAML/JSON/TOML Editor -->
     <section v-else class="stack">
       <CapabilityGate capability="config.offline">
+        <div class="banner banner-info">
+          <Info :size="15" class="banner-icon" aria-hidden="true" />
+          <div class="banner-body">
+            <span class="banner-text text-xs">{{ t("config.hotReloadBanner") }}</span>
+          </div>
+        </div>
+
         <div class="panel panel-body stack">
           <div class="row-wrap" style="align-items: flex-end">
             <div class="field" style="flex: 1; min-width: 240px">
@@ -698,23 +862,30 @@ onMounted(() => {
               </label>
 
               <div class="row">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="offlineLoading || offlineOverLimit"
-                  @click="previewOfflineEdit"
+                <UiTooltip :text="offlineOverLimit ? t('config.exceedsLimitTooltip') : undefined">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :disabled="offlineLoading || offlineOverLimit"
+                    @click="previewOfflineEdit"
+                  >
+                    {{ t("config.offlinePreviewBtn") }}
+                  </button>
+                </UiTooltip>
+                <UiSplitButton
+                  :label="offlineWriting ? t('actions.saving') : t('config.offlineWriteBtn')"
+                  size="sm"
+                  :disabled="!offlineDirty || offlineOverLimit"
+                  :disabled-reason="offlineSaveDisabledReason"
+                  :loading="offlineWriting"
+                  :actions="offlineSplitActions"
+                  @click="writeOffline('hot')"
+                  @action="(id) => writeOffline(id as 'hot' | 'stop' | 'restart')"
                 >
-                  {{ t("config.offlinePreviewBtn") }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  :disabled="offlineWriting || offlineOverLimit || !offlinePreview?.changed"
-                  @click="showOfflineWriteModal = true"
-                >
-                  <Save :size="13" aria-hidden="true" />
-                  {{ t("config.offlineWriteBtn") }}
-                </button>
+                  <template #icon>
+                    <Save :size="13" aria-hidden="true" />
+                  </template>
+                </UiSplitButton>
               </div>
             </div>
 
@@ -738,11 +909,11 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Backup ID</th>
-                  <th>Original SHA-256</th>
-                  <th>Applied</th>
-                  <th>Time</th>
-                  <th>Action</th>
+                  <th>ID</th>
+                  <th>SHA-256</th>
+                  <th>{{ t("common.status") }}</th>
+                  <th>{{ t("common.time") }}</th>
+                  <th>{{ t("common.action") }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -772,7 +943,7 @@ onMounted(() => {
       </CapabilityGate>
     </section>
 
-    <!-- Modals -->
+    <!-- Modals (only for security-sensitive grants, sensitive Guoba writes, and backup restore) -->
     <ConfirmModal
       :open="grantDraft !== null"
       :title="t('config.guobaGrantsTitle')"
@@ -789,30 +960,19 @@ onMounted(() => {
     </ConfirmModal>
 
     <ConfirmModal
-      :open="pendingGuobaSave !== null"
+      :open="pendingGuobaSave !== null && pendingGuobaSave.hasSensitiveChanges"
       :title="t('config.guobaSave')"
       :scope="selectedGuobaPlugin"
-      :require-sensitive-consent="pendingGuobaSave?.hasSensitiveChanges === true"
+      require-sensitive-consent
       :loading="guobaSaving"
       @close="pendingGuobaSave = null"
-      @confirm="confirmGuobaSave"
-    />
-
-    <ConfirmModal
-      :open="showOfflineWriteModal"
-      :title="t('config.offlineWriteBtn')"
-      :scope="offlineDoc?.path"
-      :impact="'Requires stopped instance; archives current bytes before CAS write.'"
-      danger
-      :loading="offlineWriting"
-      @close="showOfflineWriteModal = false"
-      @confirm="confirmOfflineWrite"
+      @confirm="executeGuobaSave"
     />
 
     <ConfirmModal
       :open="pendingRestore !== null"
       :title="t('actions.restore')"
-      :scope="pendingRestore ? `${offlineDoc?.path} ← ${formatShortId(pendingRestore.backupId)}` : undefined"
+      :scope="pendingRestore ? `${offlineDoc?.path} ← ${formatShortId(pendingRestore.backupId, 10)}` : undefined"
       danger
       :loading="offlineWriting"
       @close="pendingRestore = null"

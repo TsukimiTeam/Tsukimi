@@ -17,11 +17,12 @@ import {
   Send,
   AlertTriangle,
   Copy,
+  ArrowDown,
 } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
-import ConfirmModal from "@/components/ui/ConfirmModal.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useToastStore } from "@/stores/toast";
 import { formatShortId, newIdempotencyKey } from "@/utils/format";
@@ -30,6 +31,7 @@ import { terminalDocument } from "@/utils/terminal-document";
 
 const MAX_PENDING_CHUNKS = 32;
 const MAX_BUFFERED_TEXT = 256 * 1024;
+const BOTTOM_THRESHOLD_PX = 24;
 
 const route = useRoute();
 const { t } = useI18n();
@@ -45,8 +47,9 @@ const containerRef = ref<HTMLElement | null>(null);
 const processInfo = ref<InstanceProcess | null>(null);
 const activeSessionId = ref<string | null>(null);
 const inputUnlocked = ref(false);
-const showUnlockModal = ref(false);
 const autoScroll = ref(true);
+const userScrolledUp = ref(false);
+const unreadLines = ref(0);
 const searchQuery = ref("");
 const lineInput = ref("");
 
@@ -56,11 +59,14 @@ const lastReceipt = ref<TerminalInputReceipt | null>(null);
 const pendingQueueLength = ref(0);
 const error = ref<unknown>(null);
 
-const hasTailLost = computed(() =>
-  toast.notifications.some(
-    (n) => n.instanceId === instanceId.value && n.title === "instance.logTailLost",
-  ),
-);
+const hasTailLost = computed(() => {
+  const localizedTitle = t("eventNotices.instance_logTailLost");
+  return toast.notifications.some(
+    (n) =>
+      n.instanceId === instanceId.value &&
+      (n.title === "instance.logTailLost" || n.title === localizedTitle),
+  );
+});
 
 const isRunningOwnedSession = computed(
   () => processInfo.value?.state === "running" && Boolean(activeSessionId.value),
@@ -70,17 +76,65 @@ const interactiveReady = computed(
   () => inputUnlocked.value && canSendInput.value && isRunningOwnedSession.value,
 );
 
+const effectiveAutoScroll = computed(() => autoScroll.value && !userScrolledUp.value);
+
 let term: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
 let searchAddon: SearchAddon | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let resizeDebounce: ReturnType<typeof setTimeout> | null = null;
 let pollLoopAbort: AbortController | null = null;
+let viewportEl: HTMLElement | null = null;
+let programmaticScroll = false;
 
 let logCursor = 0;
 let bufferedPlainText = "";
 let inputQueue: string[] = [];
 let flushingQueue = false;
+
+function isAtBottom(): boolean {
+  if (viewportEl && viewportEl.scrollHeight > viewportEl.clientHeight) {
+    const gap = viewportEl.scrollHeight - viewportEl.scrollTop - viewportEl.clientHeight;
+    return gap <= BOTTOM_THRESHOLD_PX;
+  }
+  if (term) {
+    const buf = term.buffer.active;
+    return buf.viewportY >= buf.baseY - 1;
+  }
+  return true;
+}
+
+function handleUserScroll(): void {
+  if (programmaticScroll) return;
+  if (isAtBottom()) {
+    if (userScrolledUp.value) {
+      userScrolledUp.value = false;
+      unreadLines.value = 0;
+    }
+  } else if (autoScroll.value) {
+    userScrolledUp.value = true;
+  }
+}
+
+function scrollToBottomAndResume(): void {
+  userScrolledUp.value = false;
+  autoScroll.value = true;
+  unreadLines.value = 0;
+  if (!term) return;
+  programmaticScroll = true;
+  term.scrollToBottom();
+  requestAnimationFrame(() => {
+    programmaticScroll = false;
+  });
+}
+
+function toggleAutoScroll(): void {
+  if (effectiveAutoScroll.value) {
+    autoScroll.value = false;
+  } else {
+    scrollToBottomAndResume();
+  }
+}
 
 function clearInputQueue(): void {
   inputQueue = [];
@@ -107,7 +161,6 @@ async function flushInputQueue(): Promise<void> {
           newIdempotencyKey(),
         );
         lastReceipt.value = receipt;
-        // Never auto-replay unknown or not_sent receipts
         if (receipt.deliveryState !== "queued") {
           clearInputQueue();
           break;
@@ -128,7 +181,7 @@ function enqueueTerminalInput(raw: string): void {
   const chunks = chunkUtf8Text(raw, 4096);
   for (const chunk of chunks) {
     if (inputQueue.length >= MAX_PENDING_CHUNKS) {
-      toast.push("warn", t("terminal.deliveryStatus"), "Input queue full; wait before typing more.");
+      toast.push("warn", t("terminal.deliveryStatus"), "输入队列已满，请稍候再输入。");
       break;
     }
     inputQueue.push(chunk);
@@ -203,6 +256,21 @@ function initTerminal(): void {
     }
   });
 
+  // Smart scroll tracking via both xterm onScroll and DOM .xterm-viewport scroll/wheel
+  term.onScroll(() => {
+    handleUserScroll();
+  });
+
+  viewportEl = containerRef.value.querySelector<HTMLElement>(".xterm-viewport");
+  if (viewportEl) {
+    viewportEl.addEventListener("scroll", handleUserScroll, { passive: true });
+    viewportEl.addEventListener("wheel", (evt) => {
+      if (evt.deltaY < 0 && autoScroll.value) {
+        userScrolledUp.value = true;
+      }
+    }, { passive: true });
+  }
+
   if (typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver(() => {
       scheduleResizeSync();
@@ -230,7 +298,7 @@ function startLogLoop(): void {
           clearInputQueue();
           inputUnlocked.value = false;
           sessionChanged.value = true;
-          term?.writeln("\r\n\x1b[33m--- [Tsukimi] Process session changed ---\x1b[0m");
+          term?.writeln("\r\n\x1b[33m--- [Tsukimi] 进程会话已切换 ---\x1b[0m");
         }
         lastObservedSession = nextSession;
         activeSessionId.value = nextSession;
@@ -241,12 +309,33 @@ function startLogLoop(): void {
           gapNotice.value = page.earliestSeq;
         }
         logCursor = page.cursor;
-        for (const entry of page.items) {
-          term?.write(entry.text);
-          bufferedPlainText = (bufferedPlainText + entry.text).slice(-MAX_BUFFERED_TEXT);
-        }
-        if (autoScroll.value && page.items.length > 0) {
-          term?.scrollToBottom();
+        if (page.items.length > 0) {
+          const joined = page.items.map((entry) => entry.text).join("");
+          bufferedPlainText = (bufferedPlainText + joined).slice(-MAX_BUFFERED_TEXT);
+          const shouldStick = autoScroll.value && !userScrolledUp.value;
+          const prevScrollTop = viewportEl?.scrollTop ?? 0;
+
+          if (term) {
+            term.write(joined, () => {
+              if (shouldStick) {
+                programmaticScroll = true;
+                term?.scrollToBottom();
+                requestAnimationFrame(() => {
+                  programmaticScroll = false;
+                });
+              } else if (viewportEl) {
+                // Keep viewport pinned at user's reading position
+                programmaticScroll = true;
+                viewportEl.scrollTop = prevScrollTop;
+                requestAnimationFrame(() => {
+                  programmaticScroll = false;
+                });
+              }
+            });
+          }
+          if (!shouldStick) {
+            unreadLines.value += page.items.length;
+          }
         }
         error.value = null;
         const delayMs = connection.kind === "custom-test" ? 60000 : page.hasMore ? 50 : 450;
@@ -317,10 +406,12 @@ function exportLogs(): void {
 function clearViewport(): void {
   term?.clear();
   bufferedPlainText = "";
+  unreadLines.value = 0;
+  userScrolledUp.value = false;
 }
 
-function confirmUnlockInput(): void {
-  showUnlockModal.value = false;
+function unlockInputDirect(): void {
+  if (!isRunningOwnedSession.value) return;
   inputUnlocked.value = true;
   sessionChanged.value = false;
   scheduleResizeSync();
@@ -332,6 +423,8 @@ watch(instanceId, () => {
   bufferedPlainText = "";
   clearInputQueue();
   inputUnlocked.value = false;
+  userScrolledUp.value = false;
+  unreadLines.value = 0;
   gapNotice.value = null;
   sessionChanged.value = false;
   term?.reset();
@@ -346,6 +439,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   pollLoopAbort?.abort();
   if (resizeDebounce) clearTimeout(resizeDebounce);
+  if (viewportEl) {
+    viewportEl.removeEventListener("scroll", handleUserScroll);
+  }
   resizeObserver?.disconnect();
   term?.dispose();
 });
@@ -393,16 +489,20 @@ onBeforeUnmount(() => {
       <div class="panel terminal-panel">
         <div class="terminal-toolbar">
           <div class="row-wrap">
-            <button
+            <UiTooltip
               v-if="canSendInput && !inputUnlocked"
-              type="button"
-              class="btn btn-sm btn-soft"
-              :disabled="!isRunningOwnedSession"
-              @click="showUnlockModal = true"
+              :text="!isRunningOwnedSession ? t('terminal.stopInstanceDisabledInput') : undefined"
             >
-              <Unlock :size="13" aria-hidden="true" />
-              {{ t("terminal.enableInput") }}
-            </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-soft"
+                :disabled="!isRunningOwnedSession"
+                @click="unlockInputDirect"
+              >
+                <Unlock :size="13" aria-hidden="true" />
+                {{ t("terminal.enableInput") }}
+              </button>
+            </UiTooltip>
             <button
               v-else-if="canSendInput && inputUnlocked"
               type="button"
@@ -416,11 +516,18 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="btn btn-sm"
-              @click="autoScroll = !autoScroll"
+              :class="effectiveAutoScroll ? 'btn-soft' : ''"
+              @click="toggleAutoScroll"
             >
-              <Pause v-if="autoScroll" :size="13" aria-hidden="true" />
-              <Play v-else :size="13" aria-hidden="true" />
-              {{ autoScroll ? t("terminal.autoScroll") : t("terminal.pauseScroll") }}
+              <Play v-if="effectiveAutoScroll" :size="13" aria-hidden="true" />
+              <Pause v-else :size="13" aria-hidden="true" />
+              {{
+                effectiveAutoScroll
+                  ? t("terminal.autoScroll")
+                  : userScrolledUp
+                    ? t("terminal.autoScrollPausedByUser")
+                    : t("terminal.pauseScroll")
+              }}
             </button>
 
             <button type="button" class="btn btn-sm btn-ghost" @click="copySelection">
@@ -470,13 +577,29 @@ onBeforeUnmount(() => {
             <StatusBadge
               v-if="lastReceipt"
               :status="lastReceipt.deliveryState"
-              :label="`${t('terminal.deliveryStatus')}: ${lastReceipt.deliveryState}${lastReceipt.errorCode ? ` (${lastReceipt.errorCode})` : ''}`"
+              :label="`${t('terminal.deliveryStatus')}: ${t('status.' + lastReceipt.deliveryState)}${lastReceipt.errorCode ? ` (${lastReceipt.errorCode})` : ''}`"
             />
           </div>
         </div>
 
-        <!-- xterm.js Canvas -->
-        <div ref="containerRef" class="terminal-canvas" />
+        <!-- xterm.js Canvas with smart "Jump to bottom" floating pill -->
+        <div class="terminal-canvas-wrap">
+          <div ref="containerRef" class="terminal-canvas" />
+          <Transition name="fade-slide">
+            <button
+              v-if="userScrolledUp || !autoScroll"
+              type="button"
+              class="btn btn-sm btn-primary terminal-jump-btn"
+              @click="scrollToBottomAndResume"
+            >
+              <ArrowDown :size="13" aria-hidden="true" />
+              <span>{{ t("terminal.jumpToBottom") }}</span>
+              <span v-if="unreadLines > 0" class="pill-tab-count">
+                {{ t("terminal.newLinesCount", { n: unreadLines }) }}
+              </span>
+            </button>
+          </Transition>
+        </div>
 
         <!-- Explicit Line Input Bar (Touch / Paste Friendly) -->
         <form
@@ -499,15 +622,6 @@ onBeforeUnmount(() => {
         </form>
       </div>
     </CapabilityGate>
-
-    <ConfirmModal
-      :open="showUnlockModal"
-      :title="t('terminal.enableInput')"
-      :scope="activeSessionId ? `session:${activeSessionId}` : instanceId"
-      :impact="t('terminal.inputLockedHint')"
-      @close="showUnlockModal = false"
-      @confirm="confirmUnlockInput"
-    />
   </div>
 </template>
 
@@ -567,11 +681,24 @@ onBeforeUnmount(() => {
   color: var(--status-warn);
 }
 
+.terminal-canvas-wrap {
+  position: relative;
+}
+
 .terminal-canvas {
-  height: 460px;
+  height: 480px;
   width: 100%;
   background: var(--terminal-bg);
   padding: 8px;
+}
+
+.terminal-jump-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  z-index: 10;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
 }
 
 .terminal-input-bar {

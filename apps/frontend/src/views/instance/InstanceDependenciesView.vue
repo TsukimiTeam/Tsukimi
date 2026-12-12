@@ -5,11 +5,13 @@ import { useI18n } from "vue-i18n";
 import type { DependencyChangePlan, DependencyMode, Task } from "@tsukimi/types";
 import { Package, CheckCircle2 } from "lucide-vue-next";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
-import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import TaskProgressCard from "@/components/ui/TaskProgressCard.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { useTasksStore } from "@/stores/tasks";
 import { useToastStore } from "@/stores/toast";
 import { formatShortId, newIdempotencyKey } from "@/utils/format";
 
@@ -17,17 +19,25 @@ const route = useRoute();
 const { t } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
+const tasksStore = useTasksStore();
 const toast = useToastStore();
 
 const instanceId = computed(() => String(route.params.id ?? ""));
+const currentInstance = computed(() => workspace.instances.find((i) => i.id === instanceId.value) ?? null);
 const mode = ref<DependencyMode>("offline");
 const packagePath = ref("");
 const planning = ref(false);
 const applying = ref(false);
 const plan = ref<DependencyChangePlan | null>(null);
 const lastTask = shallowRef<Task | null>(null);
-const showApplyConfirm = ref(false);
 const error = ref<unknown>(null);
+
+const modeOptions = computed<SelectOption[]>(() => [
+  { value: "offline", label: t("dependencies.modeOffline") },
+  { value: "officialRegistry", label: t("dependencies.modeOfficial") },
+]);
+
+const canApply = computed(() => connection.hasCapability("dependencies.apply"));
 
 async function runPlan(): Promise<void> {
   planning.value = true;
@@ -42,6 +52,10 @@ async function runPlan(): Promise<void> {
       },
       newIdempotencyKey(),
     );
+    tasksStore.setTaskHint(accepted.taskId, {
+      instanceId: instanceId.value,
+      ...(currentInstance.value?.name ? { instanceName: currentInstance.value.name } : {}),
+    });
     const finished = await workspace.followTask(accepted.taskId, {
       onProgress: (tk) => {
         lastTask.value = tk;
@@ -59,8 +73,8 @@ async function runPlan(): Promise<void> {
   }
 }
 
-async function confirmApply(): Promise<void> {
-  if (!plan.value) return;
+async function applyPlan(): Promise<void> {
+  if (!plan.value || !canApply.value) return;
   applying.value = true;
   error.value = null;
   try {
@@ -69,14 +83,17 @@ async function confirmApply(): Promise<void> {
       { planId: plan.value.planId, confirmed: true },
       newIdempotencyKey(),
     );
-    showApplyConfirm.value = false;
+    tasksStore.setTaskHint(accepted.taskId, {
+      instanceId: instanceId.value,
+      ...(currentInstance.value?.name ? { instanceName: currentInstance.value.name } : {}),
+    });
     const finished = await workspace.followTask(accepted.taskId, {
       onProgress: (tk) => {
         lastTask.value = tk;
       },
     });
     if (finished.state === "succeeded") {
-      toast.push("ok", t("taskKinds.instance.dependencyApply"));
+      toast.push("ok", t("taskKinds.instance_dependencyApply"), currentInstance.value?.name);
       plan.value = null;
     } else if (finished.error) {
       error.value = finished.error;
@@ -106,10 +123,13 @@ async function confirmApply(): Promise<void> {
         <div class="grid-2">
           <div class="field">
             <label class="field-label" for="dep-mode">{{ t("dependencies.modeLabel") }}</label>
-            <select id="dep-mode" v-model="mode" class="select">
-              <option value="offline">{{ t("dependencies.modeOffline") }}</option>
-              <option value="officialRegistry">{{ t("dependencies.modeOfficial") }}</option>
-            </select>
+            <UiSelect
+              id="dep-mode"
+              :model-value="mode"
+              :options="modeOptions"
+              :aria-label="t('dependencies.modeLabel')"
+              @update:model-value="(val) => { mode = val as DependencyMode; }"
+            />
           </div>
           <div class="field">
             <label class="field-label" for="dep-pkg">{{ t("dependencies.packagePathLabel") }}</label>
@@ -146,6 +166,8 @@ async function confirmApply(): Promise<void> {
           <span class="kv-val tabular">{{ plan.review.registryPackages }}</span>
         </div>
 
+        <p class="text-xs text-secondary" style="margin: 0">{{ t("setup.dependencyImpact") }}</p>
+
         <div v-if="plan.review.lifecycleScripts.length > 0" class="banner banner-warn">
           <div class="banner-body">
             <span class="banner-title">{{ t("dependencies.lifecycleScripts") }}</span>
@@ -160,15 +182,17 @@ async function confirmApply(): Promise<void> {
         </div>
 
         <div>
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="applying || !connection.hasCapability('dependencies.apply')"
-            @click="showApplyConfirm = true"
-          >
-            <CheckCircle2 :size="14" aria-hidden="true" />
-            {{ t("dependencies.applyBtn") }}
-          </button>
+          <UiTooltip :text="!canApply ? t('common.capabilityUnavailable') : undefined">
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="applying || !canApply"
+              @click="applyPlan"
+            >
+              <CheckCircle2 :size="14" aria-hidden="true" />
+              {{ applying ? t("actions.processing") : t("dependencies.applyBtn") }}
+            </button>
+          </UiTooltip>
         </div>
       </div>
     </CapabilityGate>
@@ -179,15 +203,5 @@ async function confirmApply(): Promise<void> {
       <CapabilityGate capability="dependencies.relock" compact />
       <CapabilityGate capability="dependencies.proxy" compact />
     </div>
-
-    <ConfirmModal
-      :open="showApplyConfirm"
-      :title="t('dependencies.applyBtn')"
-      :scope="plan ? `${plan.review.scope} · ${plan.review.mode}` : instanceId"
-      :impact="t('setup.dependencyImpact')"
-      :loading="applying"
-      @close="showApplyConfirm = false"
-      @confirm="confirmApply"
-    />
   </div>
 </template>

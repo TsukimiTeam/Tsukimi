@@ -179,7 +179,7 @@ impl Engine {
             }
             _ => return Err(CoreError::not_found()),
         };
-        ensure_project_idle(transaction, id, "").await?;
+        ensure_config_writable(transaction, id, "").await?;
         let task_id = create_work(
             transaction,
             "instance.configEdit",
@@ -216,7 +216,7 @@ impl Engine {
         let mut transaction = self.pool().begin().await?;
         ensure_work_active(&mut transaction, &work.id).await?;
         let row = detail(&mut transaction, id).await?;
-        ensure_project_idle(&mut transaction, id, &work.id).await?;
+        ensure_config_writable(&mut transaction, id, &work.id).await?;
         let archive_root = self.inner.root.clone();
         let instance = id.to_owned();
         let (path, expected, candidate, allow_format_change) = match change {
@@ -336,6 +336,27 @@ impl Engine {
         let framework: String = row.try_get("framework")?;
         blocking(move || profile(&open_registered(&row)?, &framework)).await
     }
+}
+
+pub(crate) async fn ensure_config_writable(
+    connection: &mut SqliteConnection,
+    id: &str,
+    excluding: &str,
+) -> Result<()> {
+    let row = detail(connection, id).await?;
+    let state = row.try_get::<&str, _>("observed_state")?;
+    if !matches!(state, "running" | "starting" | "stopping" | "backoff") {
+        ensure_no_runtime_lease(connection, id).await?;
+    }
+    let occupied: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tasks WHERE resource=? AND id<>? AND state IN ('pending','running','cancel_requested','paused'))")
+        .bind(format!("instance:{id}")).bind(excluding).fetch_one(connection).await?;
+    if occupied {
+        return Err(CoreError::conflict(
+            "INSTANCE_BUSY",
+            "Wait for the ongoing instance action before modifying its configuration",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) async fn ensure_project_idle(

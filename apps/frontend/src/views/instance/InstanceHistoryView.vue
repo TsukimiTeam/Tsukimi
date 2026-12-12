@@ -10,9 +10,10 @@ import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import SparklineChart, { type ChartPoint } from "@/components/ui/SparklineChart.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { formatBytes, formatDurationMs, formatTimestamp } from "@/utils/format";
+import { formatEventTitle, formatRunClassification } from "@/utils/presentation";
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const connection = useConnectionStore();
 
 const instanceId = computed(() => String(route.params.id ?? ""));
@@ -92,7 +93,7 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <button type="button" class="btn btn-sm" :disabled="loading" @click="loadHistory">
-          <RefreshCw :size="13" aria-hidden="true" />
+          <RefreshCw :size="13" :class="{ spin: loading }" aria-hidden="true" />
           {{ t("actions.refresh") }}
         </button>
       </div>
@@ -119,11 +120,11 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>Event</th>
+                  <th>{{ t("common.time") }}</th>
+                  <th>{{ t("common.type") }}</th>
                   <th>{{ t("history.classification") }}</th>
-                  <th>Exit</th>
-                  <th>Reason</th>
+                  <th>{{ t("common.exitCode") }}</th>
+                  <th>{{ t("common.reason") }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -132,8 +133,8 @@ onMounted(() => {
                 </tr>
                 <tr v-for="item in runs" :key="item.seq">
                   <td class="tabular text-xs">{{ formatTimestamp(item.timestamp, locale) }}</td>
-                  <td class="mono text-xs">{{ item.type }}</td>
-                  <td><span class="badge">{{ item.classification }}</span></td>
+                  <td class="text-xs">{{ formatEventTitle(item.type, t, te) }}</td>
+                  <td><span class="badge">{{ formatRunClassification(item.classification, t, te) }}</span></td>
                   <td class="mono text-xs">{{ item.exitCode ?? "—" }}</td>
                   <td class="mono text-xs text-secondary">{{ item.reason ?? "—" }}</td>
                 </tr>
@@ -159,11 +160,11 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>RSS</th>
-                  <th>CPU Cores</th>
-                  <th>Uptime</th>
-                  <th>Redis Mem</th>
+                  <th>{{ t("common.time") }}</th>
+                  <th>{{ t("common.rss") }}</th>
+                  <th>{{ t("common.cpu") }}</th>
+                  <th>{{ t("overview.processUptime") }}</th>
+                  <th>{{ t("overview.redisMemory") }}</th>
                   <th>Bridge</th>
                 </tr>
               </thead>
@@ -193,12 +194,12 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>UTC Window</th>
+                  <th>{{ t("common.hourUtc") }}</th>
                   <th>{{ t("history.samples") }}</th>
-                  <th>Avg RSS</th>
-                  <th>Max RSS</th>
-                  <th>Avg CPU Cores</th>
-                  <th>Max CPU Cores</th>
+                  <th>{{ t("common.rss") }} (Avg)</th>
+                  <th>{{ t("common.rss") }} (Max)</th>
+                  <th>{{ t("common.cpu") }} (Avg)</th>
+                  <th>{{ t("common.cpu") }} (Max)</th>
                 </tr>
               </thead>
               <tbody>

@@ -72,14 +72,25 @@ describe("Installation plan ownership", () => {
     expect(client.planRuntimes).toHaveBeenCalledWith({ manifestIds: ["node-package"] }, expect.any(String));
     expect(view.get(".download-review").text()).toContain("Node.js 24.99.0");
     expect(client.installRuntimes).not.toHaveBeenCalled();
-    await view.get("#create-fw").setValue("miao");
+    await view.get("#create-fw").trigger("click");
+    const miaoOption = Array.from(document.body.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes("Miao-Yunzai"),
+    ) as HTMLElement | undefined;
+    expect(miaoOption).toBeTruthy();
+    miaoOption!.click();
+    await flushPromises();
     expect(view.find(".download-review").exists()).toBe(false);
     view.unmount();
   });
 
   it("includes Miao SQLite and explicit Bridge, then returns from review without installing", async () => {
     const view = await prepare();
-    await view.get("#create-fw").setValue("miao");
+    await view.get("#create-fw").trigger("click");
+    const miaoOption = Array.from(document.body.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes("Miao-Yunzai"),
+    ) as HTMLElement | undefined;
+    miaoOption!.click();
+    await flushPromises();
     await view.get("#create-bridge").setValue(true);
     await view.get("#create-continue").trigger("click");
     await flushPromises();
@@ -93,7 +104,7 @@ describe("Installation plan ownership", () => {
 
   it("uses owner requirements and invalidates a reviewed plan after any input changes", async () => {
     const view = await prepare();
-    expect(view.get("#create-node").element).toHaveProperty("value", "node");
+    expect(view.get("#create-node").text()).toContain("24.99.0");
     await view.get("fieldset.panel button.btn-primary").trigger("click");
     await flushPromises();
     expect(client.planInstance).toHaveBeenCalledWith(expect.objectContaining({ prepareDependencies: true, managedLaunch: { databaseRuntimeId: "redis_windows", browserRuntimeId: "browser" } }), expect.any(String));

@@ -3,6 +3,7 @@ import { useDialogFocus } from "@/composables/useDialogFocus";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { AlertTriangle, X } from "lucide-vue-next";
+import UiTooltip from "./UiTooltip.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -65,6 +66,16 @@ const canConfirm = computed(() => {
   if (props.requirePhrase && typedPhrase.value.trim() !== props.requirePhrase) return false;
   if (props.requireSensitiveConsent && !sensitiveChecked.value) return false;
   return true;
+});
+
+const confirmDisabledReason = computed(() => {
+  if (props.loading) return t("actions.processing");
+  if (props.danger && !actionChecked.value) return t("confirm.disabledNeedAck");
+  if (props.requireSensitiveConsent && !sensitiveChecked.value) return t("confirm.disabledNeedSensitive");
+  if (props.requirePhrase && typedPhrase.value.trim() !== props.requirePhrase) {
+    return t("confirm.disabledNeedPhrase", { phrase: props.requirePhrase });
+  }
+  return undefined;
 });
 
 </script>
@@ -159,15 +170,17 @@ const canConfirm = computed(() => {
             >
               {{ cancelLabel ?? t("actions.cancel") }}
             </button>
-            <button
-              type="button"
-              class="btn"
-              :class="danger ? 'btn-danger-solid' : 'btn-primary'"
-              :disabled="!canConfirm"
-              @click="emit('confirm', { confirmedSensitive: sensitiveChecked })"
-            >
-              {{ loading ? t("actions.processing") : (confirmLabel ?? t("actions.confirm")) }}
-            </button>
+            <UiTooltip :text="!canConfirm ? confirmDisabledReason : undefined">
+              <button
+                type="button"
+                class="btn"
+                :class="danger ? 'btn-danger-solid' : 'btn-primary'"
+                :disabled="!canConfirm"
+                @click="emit('confirm', { confirmedSensitive: sensitiveChecked })"
+              >
+                {{ loading ? t("actions.processing") : (confirmLabel ?? t("actions.confirm")) }}
+              </button>
+            </UiTooltip>
           </div>
         </div>
       </div>

@@ -35,6 +35,7 @@ pub(crate) async fn selected_runtime(
     let kind = match provider {
         "git" => Provider::Git,
         "node" => Provider::Node,
+        "pnpm" => Provider::Pnpm,
         "browser" => Provider::Browser,
         _ => return Err(CoreError::invalid("Unsupported external launch provider")),
     };
@@ -105,6 +106,17 @@ impl Engine {
         entry: &'static str,
         cancellation: CancellationToken,
     ) -> Result<ResolvedRuntime> {
+        self.resolve_selected_with_node(runtime, entry, None, cancellation)
+            .await
+    }
+
+    pub(crate) async fn resolve_selected_with_node(
+        &self,
+        runtime: SelectedRuntime,
+        entry: &'static str,
+        node_dependency: Option<&std::path::Path>,
+        cancellation: CancellationToken,
+    ) -> Result<ResolvedRuntime> {
         if let Some(installed) = runtime.managed {
             return Ok(ResolvedRuntime {
                 path: self.resolve_managed(installed, entry, cancellation).await?,
@@ -112,9 +124,13 @@ impl Engine {
             });
         }
         let held = tsukimi_runtime::external_file(&runtime.path)?;
-        let report =
-            tsukimi_runtime::health_external(runtime.provider, &runtime.path, None, cancellation)
-                .await?;
+        let report = tsukimi_runtime::health_external(
+            runtime.provider,
+            &runtime.path,
+            node_dependency,
+            cancellation,
+        )
+        .await?;
         if !report.healthy || report.observed_version != runtime.version {
             return Err(CoreError::new(
                 "RUNTIME_NOT_HEALTHY",

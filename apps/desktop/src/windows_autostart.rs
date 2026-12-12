@@ -121,15 +121,15 @@ fn read_status(key: &RunKey, expected: &[u16]) -> Result<&'static str, &'static 
 
 fn confirm(parent: HWND, enabled: bool) -> Result<bool, &'static str> {
     let prompt = if enabled {
-        "允许月见在当前用户下次登录 Windows 时自动打开吗？\nOpen Tsukimi automatically when this user signs in to Windows?"
+        "允许 Tsukimi 在当前用户下次登录 Windows 时自动打开吗？\nOpen Tsukimi automatically when this user signs in to Windows?"
     } else {
-        "移除当前用户的月见自动启动项吗？\nRemove the Tsukimi startup entry for this Windows user?"
+        "移除当前用户的 Tsukimi 自动启动项吗？\nRemove the Tsukimi startup entry for this Windows user?"
     };
     let answer = unsafe {
         MessageBoxW(
             parent,
             wide(prompt).as_ptr(),
-            wide("Tsukimi（月见）").as_ptr(),
+            wide("Tsukimi").as_ptr(),
             MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
         )
     };

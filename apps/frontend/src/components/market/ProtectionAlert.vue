@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
 import { actionsFor, type ProtectionAction, useProtectionStore } from "@/stores/protection";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -12,6 +13,9 @@ const workspace = useWorkspaceStore();
 const choice = ref<ProtectionAction>("acknowledge");
 const finding = computed(() => protection.current);
 const options = computed(() => finding.value ? actionsFor(finding.value) : []);
+const selectOptions = computed<SelectOption[]>(() =>
+  options.value.map((action) => ({ value: action, label: t("protection.actions." + action) })),
+);
 watch(() => [protection.enabled, workspace.protectionRevision], () => { void protection.refresh(); }, { immediate: true });
 watch(() => [finding.value?.id, finding.value?.state, finding.value?.withdrawn], () => { choice.value = "acknowledge"; });
 function close() {
@@ -29,12 +33,16 @@ function close() {
     @close="close" @confirm="protection.act(finding, choice)"
   >
     <p class="text-sm"><strong>{{ finding.registryId }} / {{ finding.advisoryId }}</strong><br>{{ finding.evidence }}</p>
-    <label v-if="options.length > 1" class="field">
+    <div v-if="options.length > 1" class="field">
       <span class="field-label">{{ t("protection.select") }}</span>
-      <select v-model="choice" class="select" :disabled="protection.busy">
-        <option v-for="action in options" :key="action" :value="action">{{ t("protection.actions." + action) }}</option>
-      </select>
-    </label>
+      <UiSelect
+        :model-value="choice"
+        :options="selectOptions"
+        :disabled="protection.busy"
+        :aria-label="t('protection.select')"
+        @update:model-value="(val) => { choice = val as ProtectionAction; }"
+      />
+    </div>
     <ErrorBanner v-if="protection.error" :error="protection.error" compact @retry="protection.refresh" />
   </ConfirmModal>
 </template>

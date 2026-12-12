@@ -264,7 +264,7 @@ fn hide_main(application: &AppHandle) {
         let state = application.state::<DesktopState>();
         if state.test_hidden {
             state.probe_closed_to_tray.store(true, Ordering::Release);
-            let _ = window.set_title("月见 · 已隐藏到托盘 / Hidden to tray");
+            let _ = window.set_title("Tsukimi · 已隐藏到托盘 / Hidden to tray");
         }
     }
 }
@@ -347,7 +347,7 @@ fn finish_stop_attempt(application: &AppHandle, error: Option<&'static str>) {
     let _ = state.quit_item.set_enabled(true);
     if let Some(code) = error {
         if let Some(window) = application.get_webview_window("main") {
-            let _ = window.set_title(&format!("月见 · 停止未确认 / Stop unconfirmed: {code}"));
+            let _ = window.set_title(&format!("Tsukimi · 停止未确认 / Stop unconfirmed: {code}"));
         }
         show_main(application);
         eprintln!("Tsukimi owner shutdown unconfirmed: {code}");
@@ -400,7 +400,7 @@ fn stop_and_exit(application: &AppHandle) {
         }
     }
     if let Some(window) = application.get_webview_window("main") {
-        let _ = window.set_title("月见 · 正在正常停止后台 / Stopping managed instances");
+        let _ = window.set_title("Tsukimi · 正在正常停止后台 / Stopping managed instances");
     }
     let root = state.root.clone();
     let application = application.clone();
@@ -437,7 +437,7 @@ fn menu_action(application: &AppHandle, action: &str) {
                 )
             {
                 let _ =
-                    window.set_title("月见 · 已连接本地守护进程 · Windows notification requested");
+                    window.set_title("Tsukimi · 已连接本地守护进程 · Windows notification requested");
             }
         }
         #[cfg(windows)]
@@ -451,7 +451,7 @@ fn menu_action(application: &AppHandle, action: &str) {
                 .is_err()
             {
                 let _ = window
-                    .set_title("月见 · 无法打开本机数据目录 / Local data directory unavailable");
+                    .set_title("Tsukimi · 无法打开本机数据目录 / Local data directory unavailable");
             }
         }
         _ => {}
@@ -558,7 +558,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let show = MenuItem::with_id(
                 application,
                 "show",
-                "显示月见 / Show Tsukimi",
+                "显示 Tsukimi / Show Tsukimi",
                 true,
                 None::<&str>,
             )?;
@@ -588,7 +588,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Menu::with_items(application, &[&show, &hide, &separator, &quit, &stop])?;
             let submenu = Submenu::with_items(
                 application,
-                "月见",
+                "Tsukimi",
                 true,
                 &[&show, &hide, &separator, &quit, &stop],
             )?;
@@ -643,7 +643,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let icon = tray_image()?;
             TrayIconBuilder::with_id("tsukimi")
                 .icon(icon)
-                .tooltip("月见")
+                .tooltip("Tsukimi")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {

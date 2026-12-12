@@ -5,14 +5,26 @@ import { useOperationScope } from "@/composables/useOperationScope";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import type { RuntimePlan, Task } from "@tsukimi/types";
-import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Download, FolderInput, Info, SlidersHorizontal } from "lucide-vue-next";
+import type { ManifestProvider, Runtime, RuntimePlan, Task } from "@tsukimi/types";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  CircleDashed,
+  Download,
+  FolderInput,
+  Info,
+  PlusCircle,
+  SlidersHorizontal,
+} from "lucide-vue-next";
 import { desktopAction } from "@/transport/tauri";
 import { joinInstallPath, suggestedFolder, validInstallPath } from "@/utils/installation-path";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import NativePathButton from "@/components/ui/NativePathButton.vue";
 import TaskProgressCard from "@/components/ui/TaskProgressCard.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
@@ -30,16 +42,28 @@ const framework = ref<"trss" | "miao">("trss");
 const customFramework = ref("trss");
 const selectedParent = ref("");
 const customPath = ref<string | null>(null);
-const suggestedPath = computed(() => selectedParent.value
-  ? joinInstallPath(selectedParent.value, suggestedFolder(name.value, framework.value)) : "");
+const suggestedPath = computed(() =>
+  selectedParent.value
+    ? joinInstallPath(selectedParent.value, suggestedFolder(name.value, framework.value))
+    : "",
+);
 const projectPath = computed({
   get: () => customPath.value ?? suggestedPath.value,
-  set: (value: string) => { customPath.value = value; },
+  set: (value: string) => {
+    customPath.value = value;
+  },
 });
+
+const frameworkOptions: SelectOption[] = [
+  { value: "trss", label: "TRSS-Yunzai", description: "推荐新手与主流多适配器生态" },
+  { value: "miao", label: "Miao-Yunzai", description: "经典喵版框架（附带喵喵插件与 SQLite）" },
+];
+
 function chooseParent(path: string) {
   selectedParent.value = path;
   customPath.value = null;
 }
+
 async function loadParent() {
   const preference = workspace.settings?.projectRoot?.trim();
   if (preference && /^(?:[a-z]:[\\/]|\/)/i.test(preference)) {
@@ -53,15 +77,22 @@ async function loadParent() {
       chooseParent(preference ? joinInstallPath(paths.dataRoot, preference) : paths.projectRoot);
     }
   } catch {
-    // On older shells the directory picker and manual entry are still available.
+    // Directory picker and manual entry remain available.
   }
 }
+
 const executionMode = ref<"normal" | "isolated" | null>(null);
-const canSubmitMode = computed(() => executionMode.value === "normal" || executionMode.value === "isolated" && connection.hasCapability("instance.secureExecution"));
+const canSubmitMode = computed(
+  () =>
+    executionMode.value === "normal" ||
+    (executionMode.value === "isolated" && connection.hasCapability("instance.secureExecution")),
+);
 const gitRuntimeId = ref("");
 const nodeRuntimeId = ref("");
 const pnpmRuntimeId = ref("");
-const prepareDependencies = ref(connection.hasCapability("instance.prepareDependencies") && connection.frameworkRequirements.length > 0);
+const prepareDependencies = ref(
+  connection.hasCapability("instance.prepareDependencies") && connection.frameworkRequirements.length > 0,
+);
 const prepareNativeAddons = ref(false);
 const installBridge = ref(false);
 const managedLaunch = ref(prepareDependencies.value && connection.hasCapability("instance.frameworkStart"));
@@ -76,74 +107,163 @@ const errorArea = ref<HTMLElement | null>(null);
 const nameField = ref<HTMLInputElement | null>(null);
 const planning = ref(false);
 const installing = ref(false);
+const verifyingCandidate = ref<string | null>(null);
 const planTask = shallowRef<Task | null>(null);
 const installTask = shallowRef<Task | null>(null);
 const runtimeTask = shallowRef<Task | null>(null);
 const runtimePlan = shallowRef<RuntimePlan | null>(null);
 const preparingRuntimes = ref(false);
 const error = ref<unknown>(null);
+
 watch(error, async (failure) => {
   if (!failure) return;
   await nextTick();
   errorArea.value?.focus();
 });
-const busy = computed(() => planning.value || installing.value || preparingRuntimes.value || loadingRuntimes.value);
-const requirements = computed(() => connection.frameworkRequirements.find((item) => item.framework === framework.value));
+
+const busy = computed(
+  () =>
+    planning.value ||
+    installing.value ||
+    preparingRuntimes.value ||
+    loadingRuntimes.value ||
+    verifyingCandidate.value !== null,
+);
+
+const requirements = computed(() =>
+  connection.frameworkRequirements.find((item) => item.framework === framework.value),
+);
 const planFingerprint = ref<string | null>(null);
-const inputsFingerprint = computed(() => JSON.stringify([
-  name.value.trim(), framework.value, projectPath.value.trim(), executionMode.value,
-  gitRuntimeId.value, nodeRuntimeId.value, pnpmRuntimeId.value, prepareDependencies.value,
-  prepareNativeAddons.value, installBridge.value, managedLaunch.value, databaseRuntimeId.value, browserRuntimeId.value,
-]));
-watch(inputsFingerprint, () => {
-  planTask.value = null;
-  planFingerprint.value = null;
-  if (!busy.value) error.value = null;
-}, { flush: "sync" });
+const inputsFingerprint = computed(() =>
+  JSON.stringify([
+    name.value.trim(),
+    framework.value,
+    projectPath.value.trim(),
+    executionMode.value,
+    gitRuntimeId.value,
+    nodeRuntimeId.value,
+    pnpmRuntimeId.value,
+    prepareDependencies.value,
+    prepareNativeAddons.value,
+    installBridge.value,
+    managedLaunch.value,
+    databaseRuntimeId.value,
+    browserRuntimeId.value,
+  ]),
+);
+watch(
+  inputsFingerprint,
+  () => {
+    planTask.value = null;
+    planFingerprint.value = null;
+    if (!busy.value) error.value = null;
+  },
+  { flush: "sync" },
+);
 
 const canPlanCheckout = computed(
   () => connection.hasCapability("instance.plan") && connection.hasCapability("instance.checkout"),
 );
 const canWebRegister = computed(() => connection.hasCapability("instances.register"));
 const canPrepareDependencies = computed(() => connection.hasCapability("instance.prepareDependencies"));
+const canRegisterLocal = computed(() => connection.hasCapability("runtime.register"));
 const needsNativeAddon = computed(() => requirements.value?.nativeAddonRequired ?? framework.value === "miao");
-const canPrepareNativeAddons = computed(() => canPrepareDependencies.value && prepareDependencies.value
-  && needsNativeAddon.value && connection.hasCapability("instance.prepareNativeAddons"));
-const canPrepareBridge = computed(() => canPrepareDependencies.value && prepareDependencies.value
-  && connection.hasCapability("instance.prepareBridge"));
-const canConfigureLaunch = computed(() => !!requirements.value && canPrepareDependencies.value
-  && connection.hasCapability("instance.frameworkStart")
-  && (!needsNativeAddon.value || connection.hasCapability("instance.prepareNativeAddons")));
+const canPrepareNativeAddons = computed(
+  () =>
+    canPrepareDependencies.value &&
+    prepareDependencies.value &&
+    needsNativeAddon.value &&
+    connection.hasCapability("instance.prepareNativeAddons"),
+);
+const canPrepareBridge = computed(
+  () =>
+    canPrepareDependencies.value &&
+    prepareDependencies.value &&
+    connection.hasCapability("instance.prepareBridge"),
+);
+const canConfigureLaunch = computed(
+  () =>
+    !!requirements.value &&
+    canPrepareDependencies.value &&
+    connection.hasCapability("instance.frameworkStart") &&
+    (!needsNativeAddon.value || connection.hasCapability("instance.prepareNativeAddons")),
+);
+
+function ownershipLabel(ownership: Runtime["ownership"]): string {
+  if (ownership === "managed") return t("environment.ownershipManaged");
+  if (ownership === "system") return t("environment.ownershipSystem");
+  return t("environment.ownershipCustom");
+}
+
+function normalizePath(p: string | null | undefined): string {
+  if (!p) return "";
+  return p.trim().replace(/^\\\\\?\\/, "").replaceAll("/", "\\").toLowerCase();
+}
 
 const slots = computed(() => {
   const pinned = prepareDependencies.value ? requirements.value : undefined;
-  const entries = [
-    { key: "node", provider: "node", label: "Node.js", selected: nodeRuntimeId, version: pinned?.nodeVersion },
-    { key: "git", provider: "git", label: "Git", selected: gitRuntimeId, version: undefined },
-    { key: "pnpm", provider: "pnpm", label: "pnpm", selected: pnpmRuntimeId, version: pinned?.pnpmVersion },
+  const entries: Array<{
+    key: string;
+    provider: ManifestProvider;
+    label: string;
+    selected: typeof nodeRuntimeId;
+    version: string | undefined;
+    allowLocal: boolean;
+  }> = [
+    { key: "node", provider: "node", label: "Node.js", selected: nodeRuntimeId, version: pinned?.nodeVersion, allowLocal: true },
+    { key: "git", provider: "git", label: "Git", selected: gitRuntimeId, version: undefined, allowLocal: true },
+    { key: "pnpm", provider: "pnpm", label: "pnpm", selected: pnpmRuntimeId, version: pinned?.pnpmVersion, allowLocal: true },
   ];
   if (managedLaunch.value) {
     entries.push(
-      { key: "database", provider: "redis_windows", label: t("setup.database"), selected: databaseRuntimeId, version: undefined },
-      { key: "browser", provider: "browser", label: t("setup.browser"), selected: browserRuntimeId, version: undefined },
+      { key: "database", provider: "redis_windows", label: t("setup.database"), selected: databaseRuntimeId, version: undefined, allowLocal: false },
+      { key: "browser", provider: "browser", label: t("setup.browser"), selected: browserRuntimeId, version: undefined, allowLocal: true },
     );
   }
   return entries.map((entry) => {
     const matches = (item: { provider: string; version: string }) =>
       item.provider === entry.provider && (!entry.version || item.version === entry.version);
-    const choices = workspace.runtimes.filter((item) =>
-      matches(item) && item.ownership === "managed" && item.health?.healthy === true);
+    const choices = workspace.runtimes.filter(
+      (item) =>
+        matches(item) &&
+        (entry.allowLocal || item.ownership === "managed") &&
+        item.health?.healthy === true,
+    );
     const current = choices.find((item) => item.id === entry.selected.value);
     const manifest = workspace.runtimeCatalog.find(matches);
-    return { ...entry, choices, current, manifest };
+    const detectedCandidates = entry.allowLocal
+      ? (workspace.platformReport?.systemCandidates ?? []).filter(
+          (c) =>
+            c.provider === entry.provider &&
+            Boolean(c.path) &&
+            (!entry.version || !c.version || c.version === entry.version) &&
+            !workspace.runtimes.some(
+              (r) => r.provider === entry.provider && normalizePath(r.location) === normalizePath(c.path),
+            ),
+        )
+      : [];
+    const options: SelectOption[] =
+      choices.length > 0
+        ? choices.map((rt) => ({
+            value: rt.id,
+            label: rt.version,
+            badge: ownershipLabel(rt.ownership),
+            badgeTone: rt.ownership === "managed" ? "accent" : "info",
+            description: rt.location,
+          }))
+        : [{ value: "", label: `${t("setup.missing")} ${entry.version ?? ""}`.trim(), disabled: true }];
+    return { ...entry, choices, current, manifest, detectedCandidates, options };
   });
 });
+
 const missing = computed(() => slots.value.filter((slot) => !slot.current));
 const missingReviewedRuntimes = computed(() => {
   if (!requirements.value || !missing.value.every((slot) => slot.manifest)) return [];
-  return missing.value.flatMap((slot) => slot.manifest ? [slot.manifest.id] : []);
+  return missing.value.flatMap((slot) => (slot.manifest ? [slot.manifest.id] : []));
 });
-const canDownload = computed(() => connection.hasCapability("runtime.install") && missingReviewedRuntimes.value.length > 0);
+const canDownload = computed(
+  () => connection.hasCapability("runtime.install") && missingReviewedRuntimes.value.length > 0,
+);
 const nameTooLong = computed(() => utf8ByteLength(name.value.trim()) > 120);
 const invalidPath = computed(() => !!projectPath.value.trim() && !validInstallPath(projectPath.value.trim()));
 const blockedReason = computed(() => {
@@ -156,28 +276,81 @@ const blockedReason = computed(() => {
   if (!canSubmitMode.value) return t("setup.needPermission");
   return "";
 });
+
 function chooseRuntimeDefaults(): void {
   for (const slot of slots.value) {
-    if (!slot.current) slot.selected.value = slot.choices[0]?.id ?? "";
+    if (!slot.current) {
+      const boundId = workspace.runtimeBindings?.bindings.find((b) => b.provider === slot.provider)?.runtimeId;
+      const preferred = boundId ? slot.choices.find((c) => c.id === boundId) : undefined;
+      slot.selected.value = preferred?.id ?? slot.choices[0]?.id ?? "";
+    }
   }
 }
-watch([framework, managedLaunch, prepareDependencies], () => {
-  if (!canConfigureLaunch.value) managedLaunch.value = false;
-  if (managedLaunch.value) prepareDependencies.value = true;
-  if (!canPrepareNativeAddons.value) prepareNativeAddons.value = false;
-  if (!canPrepareBridge.value) installBridge.value = false;
-  runtimePlan.value = null;
-  chooseRuntimeDefaults();
-}, { immediate: true });
-const runtimeSelection = computed(() => JSON.stringify([
-  framework.value, managedLaunch.value, prepareDependencies.value,
-  slots.value.map((slot) => [slot.key, slot.current?.id, slot.manifest?.id]),
-]));
-watch(runtimeSelection, () => { runtimePlan.value = null; }, { flush: "sync" });
+
+watch(
+  [framework, managedLaunch, prepareDependencies],
+  () => {
+    if (!canConfigureLaunch.value) managedLaunch.value = false;
+    if (managedLaunch.value) prepareDependencies.value = true;
+    if (!canPrepareNativeAddons.value) prepareNativeAddons.value = false;
+    if (!canPrepareBridge.value) installBridge.value = false;
+    runtimePlan.value = null;
+    chooseRuntimeDefaults();
+  },
+  { immediate: true },
+);
+
+const runtimeSelection = computed(() =>
+  JSON.stringify([
+    framework.value,
+    managedLaunch.value,
+    prepareDependencies.value,
+    slots.value.map((slot) => [slot.key, slot.current?.id, slot.manifest?.id]),
+  ]),
+);
+watch(
+  runtimeSelection,
+  () => {
+    runtimePlan.value = null;
+  },
+  { flush: "sync" },
+);
 
 function manifestLabel(id: string): string {
   const slot = slots.value.find((item) => item.manifest?.id === id);
-  return slot?.manifest ? slot.label + " " + slot.manifest.version : id;
+  return slot?.manifest ? `${slot.label} ${slot.manifest.version}` : id;
+}
+
+async function verifyLocalCandidate(provider: ManifestProvider, executablePath: string): Promise<void> {
+  if (busy.value || !canRegisterLocal.value) return;
+  verifyingCandidate.value = executablePath;
+  error.value = null;
+  try {
+    const accepted = await connection.getClient().registerRuntime(
+      { provider, ownership: "system", executablePath, confirmed: true },
+      newIdempotencyKey(),
+    );
+    operation.assertCurrent();
+    const task = await workspace.followTask(accepted.taskId, { signal: operation.signal });
+    operation.assertCurrent();
+    if (task.state !== "succeeded") {
+      throw task.error ?? new Error(t("existingEnvironment.verificationFailed"));
+    }
+    await workspace.loadRuntimesBundle(operation.signal);
+    operation.assertCurrent();
+    const newId = (task.result as Record<string, unknown> | null)?.runtimeId;
+    const slot = slots.value.find((s) => s.provider === provider);
+    if (slot && typeof newId === "string" && slot.choices.some((c) => c.id === newId)) {
+      slot.selected.value = newId;
+    } else {
+      chooseRuntimeDefaults();
+    }
+    toast.push("ok", slot?.label ?? provider, t("environment.verifyAndAddSuccess"));
+  } catch (err) {
+    error.value = err;
+  } finally {
+    verifyingCandidate.value = null;
+  }
 }
 
 async function reviewMissingRuntimes(): Promise<void> {
@@ -186,9 +359,9 @@ async function reviewMissingRuntimes(): Promise<void> {
   preparingRuntimes.value = true;
   error.value = null;
   try {
-    const review = await connection.getClient().planRuntimes(
-      { manifestIds: missingReviewedRuntimes.value }, newIdempotencyKey(),
-    );
+    const review = await connection
+      .getClient()
+      .planRuntimes({ manifestIds: missingReviewedRuntimes.value }, newIdempotencyKey());
     operation.assertCurrent();
     if (selected !== runtimeSelection.value) throw new Error(t("setup.changed"));
     runtimePlan.value = review;
@@ -207,12 +380,20 @@ async function installMissingRuntimes(): Promise<void> {
   preparingRuntimes.value = true;
   error.value = null;
   try {
-    const accepted = await connection.getClient().installRuntimes(
-      { manifestIds: review.manifestIds, confirmed: true }, newIdempotencyKey(),
-    );
+    const accepted = await connection
+      .getClient()
+      .installRuntimes({ manifestIds: review.manifestIds, confirmed: true }, newIdempotencyKey());
     operation.assertCurrent();
+    workspace.setTaskHint?.(accepted.taskId, {
+      targetLabel: review.manifestIds.map(manifestLabel).join("、"),
+    });
     runtimePlan.value = null;
-    runtimeTask.value = await workspace.followTask(accepted.taskId, { signal: operation.signal, onProgress: (task) => { runtimeTask.value = task; } });
+    runtimeTask.value = await workspace.followTask(accepted.taskId, {
+      signal: operation.signal,
+      onProgress: (task) => {
+        runtimeTask.value = task;
+      },
+    });
     operation.assertCurrent();
     await workspace.loadRuntimesBundle(operation.signal);
     operation.assertCurrent();
@@ -241,7 +422,10 @@ const planIncludesDependencies = computed(() => {
   return review?.details?.dependenciesSupported === true;
 });
 const installedId = computed(() => {
-  const result = installTask.value?.state === "succeeded" ? installTask.value.result as Record<string, unknown> | null : null;
+  const result =
+    installTask.value?.state === "succeeded"
+      ? (installTask.value.result as Record<string, unknown> | null)
+      : null;
   return typeof result?.instanceId === "string" ? result.instanceId : null;
 });
 
@@ -268,13 +452,18 @@ async function submitPlan(): Promise<void> {
         bridgeRequested: setupBridge,
         ...(setupBridge ? { installBridge: true } : {}),
         ...(canPrepareDependencies.value && prepareDependencies.value ? { prepareDependencies: true } : {}),
-        ...(canPrepareNativeAddons.value && (prepareNativeAddons.value || managedLaunch.value) ? { prepareNativeAddons: true } : {}),
-        ...(managedLaunch.value ? { managedLaunch: { databaseRuntimeId: databaseRuntimeId.value, browserRuntimeId: browserRuntimeId.value } } : {}),
+        ...(canPrepareNativeAddons.value && (prepareNativeAddons.value || managedLaunch.value)
+          ? { prepareNativeAddons: true }
+          : {}),
+        ...(managedLaunch.value
+          ? { managedLaunch: { databaseRuntimeId: databaseRuntimeId.value, browserRuntimeId: browserRuntimeId.value } }
+          : {}),
         confirmed: true,
       },
       newIdempotencyKey(),
     );
     operation.assertCurrent();
+    workspace.setTaskHint?.(accepted.taskId, { instanceName: name.value.trim() });
     const completed = await workspace.followTask(accepted.taskId, {
       signal: operation.signal,
       onProgress: (tk) => {
@@ -310,7 +499,11 @@ async function editPlan() {
 
 async function confirmCheckout(): Promise<void> {
   if (busy.value || installedId.value || !planId.value) return;
-  if (planFingerprint.value !== inputsFingerprint.value || typeof planResult.value?.expiresAt !== "number" || planResult.value.expiresAt <= Date.now()) {
+  if (
+    planFingerprint.value !== inputsFingerprint.value ||
+    typeof planResult.value?.expiresAt !== "number" ||
+    planResult.value.expiresAt <= Date.now()
+  ) {
     error.value = new Error(t("setup.changed"));
     planTask.value = null;
     return;
@@ -322,6 +515,7 @@ async function confirmCheckout(): Promise<void> {
       .getClient()
       .installInstance({ planId: planId.value, confirmed: true }, newIdempotencyKey());
     operation.assertCurrent();
+    workspace.setTaskHint?.(accepted.taskId, { instanceName: name.value.trim() });
     installTask.value = await workspace.followTask(accepted.taskId, {
       signal: operation.signal,
       onProgress: (tk) => {
@@ -330,7 +524,11 @@ async function confirmCheckout(): Promise<void> {
     });
     operation.assertCurrent();
     if (installTask.value.state === "succeeded") {
-      toast.push("ok", t(planIncludesDependencies.value ? "instances.dependenciesPrepared" : "instances.checkoutPrepared"));
+      toast.push(
+        "ok",
+        t(planIncludesDependencies.value ? "instances.dependenciesPrepared" : "instances.checkoutPrepared"),
+        name.value.trim(),
+      );
       connection.resyncNow();
     } else if (installTask.value.error) {
       error.value = installTask.value.error;
@@ -343,7 +541,9 @@ async function confirmCheckout(): Promise<void> {
 }
 
 async function submitMetadataRegister(): Promise<void> {
-  if (busy.value || !executionMode.value || !canSubmitMode.value || !name.value.trim() || !projectPath.value.trim()) return;
+  if (busy.value || !executionMode.value || !canSubmitMode.value || !name.value.trim() || !projectPath.value.trim()) {
+    return;
+  }
   installing.value = true;
   error.value = null;
   try {
@@ -395,14 +595,25 @@ onMounted(() => {
     <header class="page-header">
       <div class="page-header-main">
         <div class="row">
-          <button type="button" class="btn btn-icon btn-ghost btn-sm" :aria-label="t('actions.back')" @click="router.push('/instances')">
+          <button
+            type="button"
+            class="btn btn-icon btn-ghost btn-sm"
+            :aria-label="t('actions.back')"
+            @click="router.push('/instances')"
+          >
             <ArrowLeft :size="16" aria-hidden="true" />
           </button>
           <h1 class="page-title">{{ t("instances.createTitle") }}</h1>
         </div>
         <p v-if="canPlanCheckout" class="page-subtitle">{{ t("instances.createSubtitle") }}</p>
       </div>
-      <button v-if="canPlanCheckout && !planId && connection.hasCapability('instance.import')" type="button" class="btn" :disabled="busy" @click="router.push('/instances/import')">
+      <button
+        v-if="canPlanCheckout && !planId && connection.hasCapability('instance.import')"
+        type="button"
+        class="btn"
+        :disabled="busy"
+        @click="router.push('/instances/import')"
+      >
         <FolderInput :size="15" aria-hidden="true" />{{ t("setup.haveProject") }}
       </button>
     </header>
@@ -415,51 +626,99 @@ onMounted(() => {
           <div class="grid-2">
             <div class="field">
               <label class="field-label" for="create-name">{{ t("instances.instanceName") }}</label>
-              <input id="create-name" ref="nameField" v-model="name" type="text" class="input" required :placeholder="t('setup.nameExample')" :aria-invalid="nameTooLong" />
+              <input
+                id="create-name"
+                ref="nameField"
+                v-model="name"
+                type="text"
+                class="input"
+                required
+                :placeholder="t('setup.nameExample')"
+                :aria-invalid="nameTooLong"
+              />
               <span v-if="nameTooLong" class="field-error">{{ t("setup.nameTooLong") }}</span>
             </div>
             <div class="field">
               <label class="field-label" for="create-fw">{{ t("setup.framework") }}</label>
-              <select id="create-fw" v-model="framework" class="select" aria-describedby="framework-hint">
-                <option value="trss">TRSS-Yunzai</option>
-                <option value="miao">Miao-Yunzai</option>
-              </select>
-              <span id="framework-hint" class="field-hint">{{ t(framework === 'miao' ? 'setup.miao' : 'setup.trss') }}</span>
+              <UiSelect
+                id="create-fw"
+                :model-value="framework"
+                :options="frameworkOptions"
+                :disabled="busy || !!installedId"
+                @update:model-value="(val) => { framework = val as 'trss' | 'miao'; }"
+              />
+              <span id="framework-hint" class="field-hint">
+                {{ t(framework === "miao" ? "setup.miao" : "setup.trss") }}
+              </span>
             </div>
           </div>
+
           <div class="field">
             <div class="row-wrap between">
               <label class="field-label" for="create-path">{{ t("setup.destination") }}</label>
               <NativePathButton :label="t('setup.pickParent')" @selected="chooseParent" />
             </div>
-            <textarea id="create-path" v-model="projectPath" class="input install-path" rows="2" required spellcheck="false" :aria-invalid="invalidPath" aria-describedby="path-hint" :placeholder="t('instances.pathPlaceholderWin')" @keydown.enter.prevent />
+            <textarea
+              id="create-path"
+              v-model="projectPath"
+              class="input install-path"
+              rows="2"
+              required
+              spellcheck="false"
+              :aria-invalid="invalidPath"
+              aria-describedby="path-hint"
+              :placeholder="t('instances.pathPlaceholderWin')"
+              @keydown.enter.prevent
+            />
             <div id="path-hint" class="field-hint">
-              <span :class="{ 'field-error': invalidPath }">{{ t(invalidPath ? 'setup.invalidPath' : 'setup.pathHelp') }}</span>
-              <button v-if="customPath !== null && suggestedPath" type="button" class="reset-path" @click="customPath = null">{{ t("setup.useSuggestion") }}</button>
+              <span :class="{ 'field-error': invalidPath }">
+                {{ t(invalidPath ? "setup.invalidPath" : "setup.pathHelp") }}
+              </span>
+              <button
+                v-if="customPath !== null && suggestedPath"
+                type="button"
+                class="reset-path"
+                @click="customPath = null"
+              >
+                {{ t("setup.useSuggestion") }}
+              </button>
             </div>
           </div>
 
           <h2 class="panel-title options-title">{{ t("setup.options") }}</h2>
           <label v-if="canConfigureLaunch" class="option" for="create-managed-launch">
             <input id="create-managed-launch" v-model="managedLaunch" type="checkbox" />
-            <span><strong>{{ t("instances.managedLaunch") }}</strong>
+            <span>
+              <strong>{{ t("instances.managedLaunch") }}</strong>
               <small class="recommended">{{ t("setup.recommended") }}</small>
-              <span class="field-hint">{{ t("instances.managedLaunchHint") }}<template v-if="needsNativeAddon"> {{ t("setup.sqlite") }}</template></span>
+              <span class="field-hint">
+                {{ t("instances.managedLaunchHint") }}
+                <template v-if="needsNativeAddon"> {{ t("setup.sqlite") }}</template>
+              </span>
             </span>
           </label>
           <label v-if="canPrepareDependencies && !managedLaunch" class="option" for="create-dependencies">
             <input id="create-dependencies" v-model="prepareDependencies" type="checkbox" />
-            <span><strong>{{ t("instances.prepareDependencies") }}</strong>
-              <span class="field-hint">{{ t(prepareDependencies ? 'instances.prepareDependenciesHint' : 'setup.sourceOnly') }}</span>
+            <span>
+              <strong>{{ t("instances.prepareDependencies") }}</strong>
+              <span class="field-hint">
+                {{ t(prepareDependencies ? "instances.prepareDependenciesHint" : "setup.sourceOnly") }}
+              </span>
             </span>
           </label>
           <label v-if="canPrepareNativeAddons && !managedLaunch" class="option" for="create-native-addons">
             <input id="create-native-addons" v-model="prepareNativeAddons" type="checkbox" />
-            <span><strong>{{ t("instances.prepareNativeAddons") }}</strong><span class="field-hint">{{ t("instances.prepareNativeAddonsHint") }}</span></span>
+            <span>
+              <strong>{{ t("instances.prepareNativeAddons") }}</strong>
+              <span class="field-hint">{{ t("instances.prepareNativeAddonsHint") }}</span>
+            </span>
           </label>
           <label v-if="canPrepareBridge" class="option" for="create-bridge">
             <input id="create-bridge" v-model="installBridge" type="checkbox" />
-            <span><strong>{{ t("instances.prepareBridge") }}</strong><span class="field-hint">{{ t("instances.prepareBridgeHint") }}</span></span>
+            <span>
+              <strong>{{ t("instances.prepareBridge") }}</strong>
+              <span class="field-hint">{{ t("instances.prepareBridgeHint") }}</span>
+            </span>
           </label>
           <p v-if="!managedLaunch" class="field-hint">{{ t("setup.launchNotConfigured") }}</p>
         </section>
@@ -478,46 +737,118 @@ onMounted(() => {
                 <CheckCircle2 v-if="slot.current" :size="16" aria-hidden="true" />
                 <CircleDashed v-else :size="16" aria-hidden="true" />
                 <span>{{ slot.label }}</span>
-                <span class="tool-state">{{ slot.current ? slot.current.version : t("setup.missing") }}</span>
+                <span class="tool-state">
+                  <template v-if="slot.current">
+                    {{ slot.current.version }}
+                    <span class="badge" :class="slot.current.ownership === 'managed' ? 'badge-accent' : 'badge-info'">
+                      {{ ownershipLabel(slot.current.ownership) }}
+                    </span>
+                  </template>
+                  <template v-else>{{ t("setup.missing") }}</template>
+                </span>
               </li>
             </ul>
+
+            <!-- Quick local candidate verification for missing slots -->
+            <template v-if="canRegisterLocal">
+              <div
+                v-for="slot in missing.filter((s) => s.detectedCandidates.length > 0)"
+                :key="`cand-${slot.key}`"
+                class="local-quick-add"
+              >
+                <span class="text-xs text-secondary">
+                  检测到本机 {{ slot.label }}：
+                  <code class="mono">{{ slot.detectedCandidates[0]!.path }}</code>
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-soft"
+                  :disabled="busy"
+                  @click="verifyLocalCandidate(slot.provider, slot.detectedCandidates[0]!.path!)"
+                >
+                  <PlusCircle :size="13" aria-hidden="true" />
+                  {{ verifyingCandidate === slot.detectedCandidates[0]!.path ? t("actions.processing") : t("environment.oneClickVerifyAdd") }}
+                </button>
+              </div>
+            </template>
+
             <details class="advanced">
               <summary><SlidersHorizontal :size="14" aria-hidden="true" /> {{ t("setup.runtimeOptions") }}</summary>
               <div v-for="slot in slots" :key="slot.key" class="field">
                 <label class="field-label" :for="'create-' + slot.key">{{ slot.label }}</label>
-                <select :id="'create-' + slot.key" v-model="slot.selected.value" class="select" :disabled="!slot.choices.length">
-                  <option v-if="!slot.choices.length" value="">{{ t("setup.missing") }} {{ slot.version }}</option>
-                  <option v-for="rt in slot.choices" :key="rt.id" :value="rt.id">{{ rt.version }}{{ slot.choices.length > 1 ? ' · ' + rt.id.slice(0, 8) : '' }}</option>
-                </select>
+                <UiSelect
+                  :id="'create-' + slot.key"
+                  :model-value="slot.selected.value"
+                  :options="slot.options"
+                  size="sm"
+                  :disabled="!slot.choices.length || busy"
+                  :disabled-reason="!slot.choices.length ? `${t('setup.missing')} ${slot.version ?? ''}`.trim() : undefined"
+                  @update:model-value="(val) => { slot.selected.value = val; }"
+                />
               </div>
             </details>
+
             <div v-if="missing.length" class="stack-sm">
               <p class="field-hint">{{ t(canDownload ? "setup.downloadHint" : "instances.noHealthyRuntime") }}</p>
-              <button v-if="canDownload && !runtimePlan" type="button" class="btn btn-primary" @click="reviewMissingRuntimes">
+              <button
+                v-if="canDownload && !runtimePlan"
+                type="button"
+                class="btn btn-primary"
+                @click="reviewMissingRuntimes"
+              >
                 <Download :size="15" aria-hidden="true" />{{ t("instances.reviewMissingRuntimes") }}
               </button>
-              <button v-else-if="!canDownload" type="button" class="btn" @click="router.push('/environment')">{{ t("setup.openEnvironment") }}</button>
+              <button
+                v-else-if="!canDownload"
+                type="button"
+                class="btn"
+                @click="router.push('/environment')"
+              >
+                {{ t("setup.openEnvironment") }}
+              </button>
               <div v-if="runtimePlan" ref="downloadReview" tabindex="-1" class="download-review stack-sm">
                 <strong>{{ t("setup.downloadReview") }}</strong>
-                <p>{{ runtimePlan.manifestIds.map(manifestLabel).join(' · ') }}</p>
-                <p>{{ t("instances.runtimePlanSummary", { download: formatBytes(runtimePlan.downloadBytes), disk: formatBytes(runtimePlan.requiredBytes) }) }}</p>
-                <p class="text-secondary">{{ runtimePlan.runtimeRoot.replace(/^\\\\\?\\/, '') }}</p>
+                <p>{{ runtimePlan.manifestIds.map(manifestLabel).join(" · ") }}</p>
+                <p>
+                  {{
+                    t("instances.runtimePlanSummary", {
+                      download: formatBytes(runtimePlan.downloadBytes),
+                      disk: formatBytes(runtimePlan.requiredBytes),
+                    })
+                  }}
+                </p>
+                <p class="text-secondary">{{ runtimePlan.runtimeRoot.replace(/^\\\\\?\\/, "") }}</p>
                 <details v-if="runtimePlan.warnings.length">
                   <summary>{{ t("setup.downloadNotes") }}</summary>
                   <p v-for="warning in runtimePlan.warnings" :key="warning">{{ warning }}</p>
                 </details>
-                <button type="button" class="btn btn-primary" @click="installMissingRuntimes">{{ t("instances.installMissingRuntimes") }}</button>
+                <button type="button" class="btn btn-primary" @click="installMissingRuntimes">
+                  {{ t("instances.installMissingRuntimes") }}
+                </button>
                 <button type="button" class="btn" @click="runtimePlan = null">{{ t("actions.cancel") }}</button>
               </div>
             </div>
             <p v-else class="ready" role="status">{{ t("setup.ready") }}</p>
           </template>
+
           <div class="continue-block stack-sm">
             <ExecutionModePicker v-model="executionMode" compact />
-            <button id="create-continue" type="button" class="btn btn-primary" :disabled="busy || !!blockedReason" aria-describedby="create-next-hint" @click="submitPlan">
-              {{ planning ? t("setup.checking") : t("instances.generatePlan") }}<ArrowRight :size="15" aria-hidden="true" />
-            </button>
-            <span id="create-next-hint" class="field-hint" role="status">{{ blockedReason || t("setup.reviewFirst") }}</span>
+            <UiTooltip :text="blockedReason || undefined" block>
+              <button
+                id="create-continue"
+                type="button"
+                class="btn btn-primary"
+                :disabled="busy || !!blockedReason"
+                aria-describedby="create-next-hint"
+                @click="submitPlan"
+              >
+                {{ planning ? t("setup.checking") : t("instances.generatePlan") }}
+                <ArrowRight :size="15" aria-hidden="true" />
+              </button>
+            </UiTooltip>
+            <span id="create-next-hint" class="field-hint" role="status">
+              {{ blockedReason || t("setup.reviewFirst") }}
+            </span>
           </div>
         </section>
       </fieldset>
@@ -528,17 +859,29 @@ onMounted(() => {
         <h2 ref="reviewHeading" tabindex="-1" class="panel-title">{{ t("setup.review") }} · {{ name }}</h2>
         <InstallationReview :result="planResult" />
         <div class="row-wrap">
-          <button type="button" class="btn" :disabled="busy" @click="editPlan"><ArrowLeft :size="15" aria-hidden="true" />{{ t("setup.edit") }}</button>
+          <button type="button" class="btn" :disabled="busy" @click="editPlan">
+            <ArrowLeft :size="15" aria-hidden="true" />{{ t("setup.edit") }}
+          </button>
           <button type="button" class="btn btn-primary" :disabled="busy" @click="confirmCheckout">
-            {{ installing ? t("actions.processing") : t(planIncludesDependencies ? "instances.confirmPreparation" : "instances.confirmCheckout") }}
+            {{
+              installing
+                ? t("actions.processing")
+                : t(planIncludesDependencies ? "instances.confirmPreparation" : "instances.confirmCheckout")
+            }}
           </button>
         </div>
       </section>
       <TaskProgressCard v-if="installTask && !installedId" :task="installTask" />
       <section v-if="installedId" class="panel panel-body stack">
-        <h2 class="panel-title"><CheckCircle2 :size="18" class="ready" aria-hidden="true" />{{ t("setup.created", { name }) }}</h2>
-        <p class="text-sm">{{ t(managedLaunch ? 'setup.nextStart' : 'setup.launchNotConfigured') }}</p>
-        <div><button type="button" class="btn btn-primary" @click="router.push(`/instances/${installedId}`)">{{ t("instances.openInstance") }}</button></div>
+        <h2 class="panel-title">
+          <CheckCircle2 :size="18" class="ready" aria-hidden="true" />{{ t("setup.created", { name }) }}
+        </h2>
+        <p class="text-sm">{{ t(managedLaunch ? "setup.nextStart" : "setup.launchNotConfigured") }}</p>
+        <div>
+          <button type="button" class="btn btn-primary" @click="router.push(`/instances/${installedId}`)">
+            {{ t("instances.openInstance") }}
+          </button>
+        </div>
       </section>
     </template>
 
@@ -576,26 +919,34 @@ onMounted(() => {
         </div>
         <ExecutionModePicker v-model="executionMode" compact />
         <div>
-          <button type="submit" class="btn btn-primary" :disabled="!canSubmitMode || installing || !name.trim() || !projectPath.trim()">
-            {{ installing ? t("actions.processing") : t("actions.confirm") }}
-          </button>
+          <UiTooltip :text="!canSubmitMode ? t('setup.needPermission') : !name.trim() ? t('setup.needName') : !projectPath.trim() ? t('setup.needPath') : undefined">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              :disabled="!canSubmitMode || installing || !name.trim() || !projectPath.trim()"
+            >
+              {{ installing ? t("actions.processing") : t("actions.confirm") }}
+            </button>
+          </UiTooltip>
         </div>
       </form>
     </template>
 
     <CapabilityGate v-else capability="instance.plan" />
-    <div v-if="error" ref="errorArea" tabindex="-1"><ErrorBanner :error="error" @open-network="router.push('/settings')" /></div>
+    <div v-if="error" ref="errorArea" tabindex="-1">
+      <ErrorBanner :error="error" @open-network="router.push('/settings')" />
+    </div>
   </div>
 </template>
 
 <style scoped>
 .create-page { max-width: 1120px; container-type: inline-size; }
 .setup-fields { min-width: 0; padding: 0; margin: 0; }
-.create-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+.create-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); }
 .create-main, .create-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 22px; }
 .create-main .grid-2 { align-items: start; }
 .install-path { field-sizing: content; line-height: 1.5; overflow-wrap: anywhere; resize: vertical; max-height: 12em; }
-.create-side { background: var(--bg-surface-subtle); border-left: 1px solid var(--border-default); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.create-side { background: var(--bg-surface-subtle); border-left: 1px solid var(--border-default); border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
 .create-page .panel-title { font-size: 16px; }
 .options-title, .continue-block { border-top: 1px solid var(--border-default); padding-top: 18px; }
 .continue-block { margin-top: auto; gap: 12px; }
@@ -608,8 +959,9 @@ onMounted(() => {
 .tool-list { padding: 0; margin: 0; display: grid; gap: 10px; font-size: 13px; }
 .tool-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
 .tool-list svg, .ready { color: var(--status-ok); }
-.tool-state { color: var(--text-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tool-state { color: var(--text-secondary); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 6px; }
 .missing svg, .missing .tool-state { color: var(--status-warn); }
+.local-quick-add { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border-radius: var(--radius-sm); border: 1px dashed var(--accent-border); background: var(--accent-soft); }
 .ready, .download-review { font-size: 13px; }
 .create-side p { margin: 0; line-height: 1.6; }
 .download-review, .review { overflow-wrap: anywhere; }
@@ -620,7 +972,7 @@ onMounted(() => {
 .continue-block .btn { width: 100%; }
 @container (max-width: 760px) {
   .create-grid { grid-template-columns: minmax(0, 1fr); }
-  .create-side { border-left: none; border-top: 1px solid var(--border-default); border-radius: 0 0 var(--radius-md) var(--radius-md); }
+  .create-side { border-left: none; border-top: 1px solid var(--border-default); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
   .create-main, .create-side { padding: 16px; }
 }
 @container (max-width: 480px) {

@@ -10,9 +10,10 @@ import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
 import { newIdempotencyKey } from "@/utils/format";
+import { formatTaskKind, resolveTaskContext } from "@/utils/presentation";
 
 const router = useRouter();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
 const toast = useToastStore();
@@ -28,6 +29,19 @@ const error = ref<unknown>(null);
 const canCancel = computed(() => connection.hasCapability("tasks.cancel"));
 const canRetry = computed(() => connection.hasCapability("tasks.retry"));
 
+const counts = computed(() => {
+  const all = workspace.sortedTasks.length;
+  let active = 0;
+  let failed = 0;
+  let done = 0;
+  for (const task of workspace.sortedTasks) {
+    if (["pending", "running", "paused", "cancel_requested"].includes(task.state)) active += 1;
+    else if (["failed", "cancelled", "interrupted"].includes(task.state)) failed += 1;
+    else if (task.state === "succeeded") done += 1;
+  }
+  return { all, active, failed, done };
+});
+
 const filteredTasks = computed(() => {
   const q = search.value.trim().toLowerCase();
   return workspace.sortedTasks.filter((task) => {
@@ -39,10 +53,23 @@ const filteredTasks = computed(() => {
       if (task.state !== "succeeded") return false;
     }
     if (!q) return true;
+    const kindText = formatTaskKind(task.kind, t, te).toLowerCase();
+    const ctx = resolveTaskContext(
+      task,
+      workspace.unifiedInstances,
+      workspace.runtimeCatalog,
+      workspace.taskHints[task.id],
+      t,
+      te,
+    );
     return (
+      kindText.includes(q) ||
       task.kind.toLowerCase().includes(q) ||
-      task.id.toLowerCase().includes(q) ||
-      task.resource.toLowerCase().includes(q)
+      ctx.resourceLabel.toLowerCase().includes(q) ||
+      (ctx.instanceName?.toLowerCase().includes(q) ?? false) ||
+      (ctx.targetLabel?.toLowerCase().includes(q) ?? false) ||
+      (ctx.parsedStage?.label.toLowerCase().includes(q) ?? false) ||
+      task.id.toLowerCase().includes(q)
     );
   });
 });
@@ -71,7 +98,7 @@ async function handleCancel(taskId: string): Promise<void> {
   try {
     const updated = await connection.getClient().cancelTask(taskId, {}, newIdempotencyKey());
     workspace.upsertTask(updated);
-    toast.push("info", t("status.cancel_requested"), `#${taskId.slice(0, 8)}`);
+    toast.push("info", t("tasks.cancelRequestedNotice"), formatTaskKind(updated.kind, t, te));
   } catch (err) {
     error.value = err;
   } finally {
@@ -83,8 +110,16 @@ async function handleRetry(taskId: string): Promise<void> {
   busyId.value = taskId;
   error.value = null;
   try {
+    const original = workspace.tasks.find((item) => item.id === taskId);
     const accepted = await connection.getClient().retryTask(taskId, {}, newIdempotencyKey());
-    toast.push("info", t("actions.retry"), `Task #${accepted.taskId.slice(0, 8)}`);
+    if (original && workspace.taskHints[original.id]) {
+      workspace.setTaskHint(accepted.taskId, workspace.taskHints[original.id]!);
+    }
+    toast.push(
+      "info",
+      t("tasks.retryQueuedNotice"),
+      original ? formatTaskKind(original.kind, t, te) : undefined,
+    );
     void workspace.refreshSingleTask(accepted.taskId);
   } catch (err) {
     error.value = err;
@@ -95,6 +130,9 @@ async function handleRetry(taskId: string): Promise<void> {
 
 onMounted(() => {
   void refreshPage(0);
+  if (workspace.runtimeCatalog.length === 0 && connection.hasCapability("runtime.inventory")) {
+    void workspace.loadRuntimesBundle().catch(() => {});
+  }
 });
 </script>
 
@@ -107,7 +145,7 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <button type="button" class="btn" :disabled="loadingMore" @click="refreshPage(0)">
-          <RefreshCw :size="14" aria-hidden="true" />
+          <RefreshCw :size="14" :class="{ spin: loadingMore }" aria-hidden="true" />
           {{ t("actions.refresh") }}
         </button>
       </div>
@@ -123,29 +161,30 @@ onMounted(() => {
     <ErrorBanner v-if="error" :error="error" @open-network="router.push('/settings')" />
 
     <div class="row-between" style="flex-wrap: wrap">
-      <div class="row-wrap" role="tablist">
+      <div class="pill-tabs" role="tablist">
         <button
           v-for="tab in ([
-            { id: 'all', label: 'tasks.filterAll' },
-            { id: 'active', label: 'tasks.filterActive' },
-            { id: 'failed', label: 'tasks.filterFailed' },
-            { id: 'done', label: 'tasks.filterDone' },
+            { id: 'all', label: 'tasks.filterAll', count: counts.all },
+            { id: 'active', label: 'tasks.filterActive', count: counts.active },
+            { id: 'failed', label: 'tasks.filterFailed', count: counts.failed },
+            { id: 'done', label: 'tasks.filterDone', count: counts.done },
           ] as const)"
           :key="tab.id"
           type="button"
-          class="btn btn-sm"
-          :class="filter === tab.id ? 'btn-primary' : ''"
+          class="pill-tab"
+          :class="{ active: filter === tab.id }"
           @click="filter = tab.id"
         >
-          {{ t(tab.label) }}
+          <span>{{ t(tab.label) }}</span>
+          <span class="pill-tab-count">{{ tab.count }}</span>
         </button>
       </div>
       <input
         v-model="search"
         type="search"
         class="input"
-        style="max-width: 280px"
-        :placeholder="t('actions.search')"
+        style="max-width: 300px"
+        :placeholder="t('tasks.searchPlaceholder')"
       />
     </div>
 
@@ -168,6 +207,7 @@ onMounted(() => {
         @cancel="handleCancel"
         @retry="handleRetry"
         @open-network="router.push('/settings')"
+        @open-instance="(id) => router.push(`/instances/${id}`)"
       />
 
       <div v-if="hasMore" class="row" style="justify-content: center">

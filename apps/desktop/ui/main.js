@@ -41,7 +41,7 @@ async function health() {
     const result = await client.health();
     document.getElementById("result").textContent = JSON.stringify(result, null, 2);
     document.getElementById("status").textContent = messages[locale].ready;
-    document.title = `Tsukimi（月见） · ${messages[locale].ready}`;
+    document.title = `Tsukimi · ${messages[locale].ready}`;
   } catch {
     document.getElementById("status").textContent = messages[locale].failed;
   } finally {

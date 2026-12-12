@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ApiError } from "@tsukimi/sdk";
 import type {
@@ -11,7 +11,7 @@ import type {
   ResourceSample,
   RunHistoryEntry,
 } from "@tsukimi/types";
-import { FolderOpen, RefreshCw, Info } from "lucide-vue-next";
+import { FolderOpen, RefreshCw, Info, Plug, RotateCw } from "lucide-vue-next";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import SparklineChart, { type ChartPoint } from "@/components/ui/SparklineChart.vue";
@@ -19,10 +19,12 @@ import { useConnectionStore } from "@/stores/connection";
 import { useToastStore } from "@/stores/toast";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { desktopAction } from "@/transport/tauri";
-import { formatBytes, formatDurationMs, formatShortId, formatTimestamp } from "@/utils/format";
+import { formatBytes, formatDurationMs, formatShortId, formatTimestamp, newIdempotencyKey } from "@/utils/format";
+import { formatEventTitle, formatRunClassification } from "@/utils/presentation";
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const router = useRouter();
+const { t, te, locale } = useI18n();
 const connection = useConnectionStore();
 const toast = useToastStore();
 const workspace = useWorkspaceStore();
@@ -40,6 +42,7 @@ const redisStatus = ref<InstanceRedisStatus | null>(null);
 const rawSamples = ref<ResourceSample[]>([]);
 const runHistory = ref<RunHistoryEntry[]>([]);
 const loading = ref(false);
+const reconnectingBridge = ref(false);
 const error = ref<unknown>(null);
 const openingProject = ref(false);
 
@@ -57,10 +60,34 @@ async function openProject(): Promise<void> {
   }
 }
 
-/**
- * True CPU % computed strictly from two consecutive InstanceMetrics samples for the SAME sessionId.
- * Never fabricates percentage from raw cumulative cpuTimeMs.
- */
+async function restartToReconnectBridge(): Promise<void> {
+  if (!connection.hasCapability("instance.lifecycle") || reconnectingBridge.value) return;
+  reconnectingBridge.value = true;
+  error.value = null;
+  try {
+    const accepted = await connection
+      .getClient()
+      .restartInstance(instanceId.value, { confirmed: true }, newIdempotencyKey());
+    workspace.setTaskHint?.(accepted.taskId, {
+      instanceId: instanceId.value,
+      ...(summary.value ? { instanceName: summary.value.name } : {}),
+    });
+    toast.push("info", t("adapters.restartToReconnect"), summary.value?.name);
+    await workspace.followTask(accepted.taskId);
+    await fetchOverview();
+  } catch (err) {
+    error.value = err;
+  } finally {
+    reconnectingBridge.value = false;
+  }
+}
+
+const bridgeFreshnessStatus = computed(() => {
+  if (!bridgeInfo.value) return summary.value?.bridgeConnectivity ?? "unavailable";
+  if (!bridgeInfo.value.configuration.enabled) return "disabled";
+  return bridgeInfo.value.runtime?.fresh ? "fresh" : "disconnected";
+});
+
 const liveCpuPercent = computed<number | null>(() => {
   const cur = liveMetrics.value;
   const prev = prevMetrics.value;
@@ -221,12 +248,9 @@ async function fetchOverview(): Promise<void> {
   }
 }
 
-watch(
-  [instanceId, () => workspace.instanceRevisions[instanceId.value]],
-  () => {
-    void fetchOverview();
-  },
-);
+watch([instanceId, () => workspace.instanceRevisions[instanceId.value]], () => {
+  void fetchOverview();
+});
 
 onMounted(() => {
   void fetchOverview();
@@ -248,12 +272,18 @@ onBeforeUnmount(() => {
     <div class="row-between">
       <h2 class="panel-title">{{ t("instanceTabs.overview") }}</h2>
       <div class="row-wrap">
-        <button v-if="summary && connection.isLocalIpc && connection.desktopFeatures?.openDirectories" type="button" class="btn btn-sm" :disabled="openingProject" @click="openProject">
+        <button
+          v-if="summary && connection.isLocalIpc && connection.desktopFeatures?.openDirectories"
+          type="button"
+          class="btn btn-sm"
+          :disabled="openingProject"
+          @click="openProject"
+        >
           <FolderOpen :size="13" aria-hidden="true" />
           {{ t("desktop.openProject") }}
         </button>
         <button type="button" class="btn btn-sm" :disabled="loading" @click="fetchOverview">
-          <RefreshCw :size="13" aria-hidden="true" />
+          <RefreshCw :size="13" :class="{ spin: loading }" aria-hidden="true" />
           {{ t("actions.refresh") }}
         </button>
       </div>
@@ -261,7 +291,6 @@ onBeforeUnmount(() => {
 
     <ErrorBanner v-if="error" :error="error" />
 
-    <!-- Remote / Loopback limited projection view -->
     <div v-if="!connection.isLocalIpc && summary" class="banner banner-info">
       <Info :size="16" class="banner-icon" aria-hidden="true" />
       <div class="banner-body">
@@ -289,7 +318,7 @@ onBeforeUnmount(() => {
           {{ liveCpuPercent !== null ? `${liveCpuPercent.toFixed(1)}%` : "—" }}
         </span>
         <span class="metric-meta tabular">
-          {{ liveMetrics ? `cum: ${liveMetrics.cpuTimeMs} ms` : t("status.not_observed") }}
+          {{ liveMetrics ? `累计: ${liveMetrics.cpuTimeMs} ms` : t("status.not_observed") }}
         </span>
       </div>
 
@@ -313,7 +342,7 @@ onBeforeUnmount(() => {
           {{ longestAccountObservedMs !== null ? formatDurationMs(longestAccountObservedMs) : "—" }}
         </span>
         <span class="metric-meta">
-          <StatusBadge :status="bridgeInfo?.runtime?.fresh ? 'fresh' : (summary?.bridgeConnectivity ?? 'unavailable')" />
+          <StatusBadge :status="bridgeFreshnessStatus" />
         </span>
       </div>
     </section>
@@ -356,7 +385,7 @@ onBeforeUnmount(() => {
       <section class="panel">
         <div class="panel-header">
           <h3 class="panel-title">{{ t("overview.bridgeCard") }}</h3>
-          <StatusBadge :status="bridgeInfo?.runtime?.state ?? 'unavailable'" />
+          <StatusBadge :status="bridgeFreshnessStatus" />
         </div>
         <div class="panel-body stack">
           <div class="kv-grid">
@@ -364,34 +393,56 @@ onBeforeUnmount(() => {
             <span class="kv-val">
               <StatusBadge :status="bridgeInfo?.configuration.enabled ? 'enabled' : 'disabled'" />
             </span>
-            <span class="kv-key">Freshness</span>
+            <span class="kv-key">{{ t("common.status") }}</span>
             <span class="kv-val">
-              <StatusBadge :status="bridgeInfo?.runtime?.fresh ? 'fresh' : 'stale'" />
+              <StatusBadge :status="bridgeFreshnessStatus" />
             </span>
-            <span class="kv-key">Redis (Managed)</span>
+            <span class="kv-key">{{ t("overview.redisCard") }}</span>
             <span class="kv-val row-wrap">
               <StatusBadge :status="redisStatus?.state ?? 'unknown'" />
               <span v-if="redisStatus?.info" class="text-xs text-muted tabular">
                 {{ formatBytes(redisStatus.info.memory.usedBytes) }} · :{{ redisStatus.info.port }}
               </span>
             </span>
-            <span class="kv-key">Plugins (Bridge)</span>
+            <span class="kv-key">{{ t("instanceTabs.plugins") }}</span>
             <span class="kv-val tabular">
               {{
                 bridgeInfo?.runtime?.fresh && bridgeInfo.runtime.snapshot
-                  ? `${bridgeInfo.runtime.snapshot.plugins.filter((p) => p.status === "loaded").length} loaded / ${bridgeInfo.runtime.snapshot.plugins.length}`
+                  ? `${bridgeInfo.runtime.snapshot.plugins.filter((p) => p.status === "loaded").length} / ${bridgeInfo.runtime.snapshot.plugins.length}`
                   : "—"
               }}
             </span>
-            <span class="kv-key">Accounts (Bridge)</span>
+            <span class="kv-key">{{ t("instanceTabs.accounts") }}</span>
             <span class="kv-val tabular">
               {{
                 bridgeInfo?.runtime?.fresh && bridgeInfo.runtime.snapshot
-                  ? `${bridgeInfo.runtime.snapshot.accounts.filter((a) => a.state === "online").length} online / ${bridgeInfo.runtime.snapshot.accounts.length}`
+                  ? `${bridgeInfo.runtime.snapshot.accounts.filter((a) => a.state === "online").length} / ${bridgeInfo.runtime.snapshot.accounts.length}`
                   : "—"
               }}
             </span>
           </div>
+
+          <div class="row-wrap">
+            <button
+              type="button"
+              class="btn btn-sm"
+              @click="router.push(`/instances/${instanceId}/adapters`)"
+            >
+              <Plug :size="13" aria-hidden="true" />
+              {{ t("config.guobaGoToBridge") }}
+            </button>
+            <button
+              v-if="bridgeInfo?.configuration.enabled && !bridgeInfo?.runtime?.fresh && summary?.observedState === 'running'"
+              type="button"
+              class="btn btn-sm btn-soft"
+              :disabled="reconnectingBridge"
+              @click="restartToReconnectBridge"
+            >
+              <RotateCw :size="13" :class="{ spin: reconnectingBridge }" aria-hidden="true" />
+              {{ t("adapters.restartToReconnect") }}
+            </button>
+          </div>
+
           <p class="text-xs text-muted" style="margin: 0">
             {{ t("overview.bridgeOfflineHint") }}
           </p>
@@ -403,7 +454,7 @@ onBeforeUnmount(() => {
     <section v-if="connection.isLocalIpc" class="panel">
       <div class="panel-header">
         <h3 class="panel-title">{{ t("overview.trendsCard") }}</h3>
-        <span class="text-xs text-muted tabular">{{ rawSamples.length }} samples</span>
+        <span class="text-xs text-muted tabular">{{ rawSamples.length }} {{ t("common.samples") }}</span>
       </div>
       <div class="panel-body grid-2">
         <div class="stack-sm">
@@ -440,11 +491,11 @@ onBeforeUnmount(() => {
         <table class="data-table">
           <thead>
             <tr>
-              <th>Time</th>
-              <th>Event</th>
+              <th>{{ t("common.time") }}</th>
+              <th>{{ t("common.type") }}</th>
               <th>{{ t("history.classification") }}</th>
-              <th>Exit Code</th>
-              <th>Reason</th>
+              <th>{{ t("common.exitCode") }}</th>
+              <th>{{ t("common.reason") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -453,8 +504,8 @@ onBeforeUnmount(() => {
             </tr>
             <tr v-for="entry in runHistory.slice(0, 10)" :key="entry.seq">
               <td class="tabular text-xs">{{ formatTimestamp(entry.timestamp, locale) }}</td>
-              <td class="mono text-xs">{{ entry.type }}</td>
-              <td><span class="badge">{{ entry.classification }}</span></td>
+              <td class="text-xs">{{ formatEventTitle(entry.type, t, te) }}</td>
+              <td><span class="badge">{{ formatRunClassification(entry.classification, t, te) }}</span></td>
               <td class="mono text-xs">{{ entry.exitCode ?? "—" }}</td>
               <td class="mono text-xs text-secondary">{{ entry.reason ?? "—" }}</td>
             </tr>

@@ -343,7 +343,7 @@ pub fn confirm_stop(parent: HWND) -> io::Result<bool> {
     let message = wide(
         "停止此本机数据目录负责的实例与后台？正在执行的任务可能中断。远程主机不受影响。\n\nStop the managed instances and daemon for this local data directory? Active tasks may be interrupted. Remote hosts are unaffected.",
     );
-    let caption = wide("月见 · 确认停止 / Confirm shutdown");
+    let caption = wide("Tsukimi · 确认停止 / Confirm shutdown");
     match unsafe {
         MessageBoxW(
             parent,

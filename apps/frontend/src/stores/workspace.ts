@@ -22,6 +22,8 @@ import { useToastStore } from "./toast";
 import { useTasksStore } from "./tasks";
 import { observationDelay } from "@/utils/task-observation";
 import { desktopAction } from "@/transport/tauri";
+import { i18n } from "@/i18n";
+import { formatErrorSummary, formatEventTitle, formatTaskKind, resolveTaskContext } from "@/utils/presentation";
 
 export interface UnifiedInstanceSummary {
   id: string;
@@ -58,8 +60,52 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const instances = ref<Instance[]>([]);
   const remoteInstances = ref<RemoteInstance[]>([]);
   const taskStore = useTasksStore();
-  const { tasks, activeTasks, sortedTasks } = storeToRefs(taskStore);
-  const { upsertTask } = taskStore;
+  const { tasks, taskHints, activeTasks, sortedTasks } = storeToRefs(taskStore);
+  const { upsertTask, setTaskHint, clearHints } = taskStore;
+
+  const tGlobal = (key: string, params?: Record<string, unknown>): string =>
+    params ? String(i18n.global.t(key, params)) : String(i18n.global.t(key));
+  const teGlobal = (key: string): boolean => i18n.global.te(key);
+
+  function resolveInstanceName(instanceId?: string | null): string | undefined {
+    if (!instanceId) return undefined;
+    return unifiedInstances.value.find((i) => i.id === instanceId)?.name;
+  }
+
+  function buildEventDetail(evt: { instanceId?: string | null; taskId?: string | null; payload?: Record<string, unknown> }): string | undefined {
+    const parts: string[] = [];
+    const matchedTask = evt.taskId ? tasks.value.find((item) => item.id === evt.taskId) : undefined;
+    const hint = evt.taskId ? taskHints.value[evt.taskId] : undefined;
+    const instName =
+      resolveInstanceName(evt.instanceId) ??
+      (matchedTask
+        ? resolveTaskContext(matchedTask, unifiedInstances.value, runtimeCatalog.value, hint, tGlobal, teGlobal).instanceName
+        : hint?.instanceName);
+
+    if (matchedTask) {
+      parts.push(formatTaskKind(matchedTask.kind, tGlobal, teGlobal));
+    }
+    if (instName) {
+      parts.push(instName);
+    }
+    if (hint?.targetLabel && !parts.includes(hint.targetLabel)) {
+      parts.push(hint.targetLabel);
+    }
+    if (matchedTask?.error) {
+      parts.push(formatErrorSummary(matchedTask.error.code, matchedTask.error.message, tGlobal, teGlobal));
+    } else if (evt.payload) {
+      const code = typeof evt.payload.code === "string" ? evt.payload.code : undefined;
+      const msg = typeof evt.payload.message === "string"
+        ? evt.payload.message
+        : typeof evt.payload.reason === "string"
+          ? evt.payload.reason
+          : undefined;
+      if (code || msg) {
+        parts.push(formatErrorSummary(code, msg, tGlobal, teGlobal));
+      }
+    }
+    return parts.length > 0 ? parts.join(" · ") : undefined;
+  }
   let generation = 0;
   function captureContext(): () => boolean {
     const current = generation;
@@ -127,6 +173,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     instances.value = [];
     remoteInstances.value = [];
     tasks.value = [];
+    clearHints();
     cursor.value = null;
     stale.value = false;
     lastUpdatedAt.value = null;
@@ -242,18 +289,22 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         touchedTasks.add(evt.taskId);
         if (evt.type === "task.failed" || evt.type === "task.interrupted") {
           if (evt.type === "task.failed") notifyDesktop(evt, "taskFailed");
+          const detail = buildEventDetail(evt);
           toast.recordActivity({
             timestamp: evt.timestamp,
             tone: "danger",
-            title: evt.type,
+            title: formatEventTitle(evt.type, tGlobal, teGlobal),
+            ...(detail ? { detail } : {}),
             taskId: evt.taskId,
             instanceId: evt.instanceId,
           });
         } else if (evt.type === "task.succeeded") {
+          const detail = buildEventDetail(evt);
           toast.recordActivity({
             timestamp: evt.timestamp,
             tone: "ok",
-            title: evt.type,
+            title: formatEventTitle(evt.type, tGlobal, teGlobal),
+            ...(detail ? { detail } : {}),
             taskId: evt.taskId,
             instanceId: evt.instanceId,
           });
@@ -263,12 +314,14 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       } else if (evt.type === "network.settings.updated") {
         networkTouched = true;
       } else if (evt.type === "instance.forgotten" && evt.instanceId) {
+        const forgottenName = resolveInstanceName(evt.instanceId);
         instances.value = instances.value.filter((i) => i.id !== evt.instanceId);
         bumpInstanceRevision(evt.instanceId);
         toast.recordActivity({
           timestamp: evt.timestamp,
           tone: "info",
-          title: evt.type,
+          title: formatEventTitle(evt.type, tGlobal, teGlobal),
+          ...(forgottenName ? { detail: forgottenName } : {}),
           instanceId: evt.instanceId,
         });
       } else if (evt.type.startsWith("instance.") && evt.instanceId) {
@@ -280,10 +333,12 @@ export const useWorkspaceStore = defineStore("workspace", () => {
           evt.type === "instance.startFailed" ||
           evt.type === "instance.exited"
         ) {
+          const detail = buildEventDetail(evt);
           toast.recordActivity({
             timestamp: evt.timestamp,
             tone: "warn",
-            title: evt.type,
+            title: formatEventTitle(evt.type, tGlobal, teGlobal),
+            ...(detail ? { detail } : {}),
             instanceId: evt.instanceId,
           });
         }
@@ -306,7 +361,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         toast.recordActivity({
           timestamp: evt.timestamp,
           tone: evt.type === "instance.startFailed" || evt.type === "instance.ownerInterrupted" ? "warn" : "info",
-          title: evt.type,
+          title: formatEventTitle(evt.type, tGlobal, teGlobal),
+          ...(resolveInstanceName(evt.instanceId) ? { detail: resolveInstanceName(evt.instanceId) as string } : {}),
           instanceId: evt.instanceId,
         });
       }
@@ -407,6 +463,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     remoteInstances,
     unifiedInstances,
     tasks,
+    taskHints,
     activeTasks,
     sortedTasks,
     cursor,
@@ -426,6 +483,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     applySettingsToUi,
     resetAll,
     upsertTask,
+    setTaskHint,
     upsertInstance,
     refreshSingleTask,
     refreshSingleInstance,

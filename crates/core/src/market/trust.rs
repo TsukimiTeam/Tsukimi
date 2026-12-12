@@ -6,6 +6,9 @@ use tsukimi_market::{
     trust::{Proof, evaluate},
 };
 
+const OFFICIAL_REGISTRY_POLICY: &str =
+    include_str!("../../../../manifests/plugins/registry.policy.json");
+
 impl Engine {
     pub(crate) async fn reviewed_market_mirror(
         &self,
@@ -53,8 +56,21 @@ impl Engine {
             return Ok(Some(policy));
         }
         let Some(value) = std::env::var_os("TSUKIMI_PLUGIN_REGISTRY_POLICY") else {
-            return Ok(None);
+            let policy: Policy =
+                serde_json::from_str(OFFICIAL_REGISTRY_POLICY).map_err(|_| invalid())?;
+            json_endpoint(&policy.url)?;
+            return Ok(Some(policy));
         };
+        if let Some(raw) = value.to_str() {
+            let trimmed = raw.trim();
+            if trimmed.is_empty()
+                || trimmed.eq_ignore_ascii_case("none")
+                || trimmed.eq_ignore_ascii_case("disabled")
+                || trimmed.eq_ignore_ascii_case("off")
+            {
+                return Ok(None);
+            }
+        }
         let path = PathBuf::from(value);
         let parent = path.parent().ok_or_else(invalid)?;
         let root = tsukimi_framework::ProjectRoot::open(parent)?;

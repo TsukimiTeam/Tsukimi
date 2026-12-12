@@ -8,7 +8,8 @@ const api = vi.hoisted(() => ({ marketPlugins: vi.fn(), marketPlugin: vi.fn(), m
 const followTask = vi.hoisted(() => vi.fn());
 const id = "a".repeat(64);
 vi.mock("@/stores/connection", () => ({ useConnectionStore: () => ({ scopeKey: "fixture", isLocalIpc: true, hasCapability: () => true, getClient: () => api }) }));
-vi.mock("@/stores/workspace", () => ({ useWorkspaceStore: () => ({ unifiedInstances: [{ id: "b".repeat(32), name: "Fixture", framework: "trss" }], followTask }) }));
+vi.mock("@/stores/workspace", () => ({ useWorkspaceStore: () => ({ unifiedInstances: [{ id: "b".repeat(32), name: "Fixture", framework: "trss", observedState: "stopped" }], followTask, setTaskHint: vi.fn() }) }));
+vi.mock("@/stores/toast", () => ({ useToastStore: () => ({ push: vi.fn() }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ query: { plugin: "a".repeat(64) } }) }));
 
 const trust: MarketTrust = { state: "unverified", mode: null, recordId: null, records: [], revocations: [] };
@@ -42,7 +43,15 @@ it("binds resolution to the selected source and clears previous consent and targ
   followTask.mockResolvedValue({ id: "test", state: "succeeded", result: target });
   const view = mount(MarketBrowser, { global: { plugins: [i18n], stubs: { teleport: true, TaskProgressCard: true } } });
   await flushPromises();
-  await view.get("#market-plugin-source").setValue("gitee");
+  async function pickSource(text: string) {
+    await view.get("#market-plugin-source").trigger("click");
+    await flushPromises();
+    const opt = view.findAll('[role="option"]').find((el) => el.text().includes(text));
+    expect(opt).toBeTruthy();
+    await opt!.trigger("click");
+    await flushPromises();
+  }
+  await pickSource("gitee");
   expect(view.get("[data-source-risk]").text()).toContain("Inert advisory");
   expect(view.get("[data-source-risk]").text()).toContain("<img src=x>");
   expect(view.find("[data-source-risk] img").exists()).toBe(false);
@@ -52,7 +61,7 @@ it("binds resolution to the selected source and clears previous consent and targ
   await flushPromises();
   expect(api.resolveMarketTarget).toHaveBeenCalledWith({ id, sourceId: "gitee", versionKind: "latest", confirmed: true }, expect.any(String));
   expect(view.get("[data-market-target-pin]").text()).toBe(target.commit);
-  await view.get("#market-plugin-source").setValue("primary");
+  await pickSource("primary");
   expect(view.find("[data-market-target-pin]").exists()).toBe(false);
   const currentConsent = view.findAll("label").find((label) => label.text() === i18n.global.t("market.unknownConsent"))!.get<HTMLInputElement>("input");
   expect(currentConsent.element.checked).toBe(false);

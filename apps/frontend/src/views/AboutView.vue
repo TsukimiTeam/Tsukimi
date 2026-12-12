@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import TsukimiLogo from "@/components/brand/TsukimiLogo.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -12,6 +13,13 @@ const workspace = useWorkspaceStore();
 
 const search = ref("");
 const statusFilter = ref<"all" | "available" | "unsupported" | "planned">("all");
+
+const statusOptions = computed<SelectOption[]>(() => [
+  { value: "all", label: t("tasks.filterAll") },
+  { value: "available", label: t("status.available") },
+  { value: "unsupported", label: t("status.unsupported") },
+  { value: "planned", label: t("status.planned") },
+]);
 
 const filteredCapabilities = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -84,12 +92,14 @@ function formatReason(reason?: string): string {
             style="width: 220px"
             :placeholder="t('about.capabilitiesSearch')"
           />
-          <select v-model="statusFilter" class="select" style="width: 140px">
-            <option value="all">{{ t("tasks.filterAll") }}</option>
-            <option value="available">{{ t("status.available") }}</option>
-            <option value="unsupported">{{ t("status.unsupported") }}</option>
-            <option value="planned">{{ t("status.planned") }}</option>
-          </select>
+          <div style="width: 150px">
+            <UiSelect
+              :model-value="statusFilter"
+              :options="statusOptions"
+              size="sm"
+              @update:model-value="(val) => { statusFilter = val as typeof statusFilter; }"
+            />
+          </div>
         </div>
       </div>
       <div class="table-wrap">

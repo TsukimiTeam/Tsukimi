@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Task } from "@tsukimi/types";
-import { RotateCcw, Square, Wifi, ChevronDown, ChevronUp } from "lucide-vue-next";
-import { ref } from "vue";
+import { RotateCcw, Square, Wifi, ChevronDown, ChevronUp, Server, Package } from "lucide-vue-next";
 import StatusBadge from "./StatusBadge.vue";
-import { formatBytes, formatEta, formatShortId, formatSpeed, formatTimestamp } from "@/utils/format";
+import UiTooltip from "./UiTooltip.vue";
+import { useWorkspaceStore } from "@/stores/workspace";
+import { formatBytes, formatEta, formatSpeed, formatTimestamp } from "@/utils/format";
+import { formatErrorSummary, formatTaskKind, resolveTaskContext } from "@/utils/presentation";
 
 const NON_RETRYABLE_KINDS = new Set<Task["kind"]>([
   "instance.start",
@@ -41,9 +43,11 @@ const emit = defineEmits<{
   cancel: [taskId: string];
   retry: [taskId: string];
   openNetwork: [];
+  openInstance: [instanceId: string];
 }>();
 
 const { t, te, locale } = useI18n();
+const workspace = useWorkspaceStore();
 const showDetails = ref(false);
 
 const isActive = computed(() =>
@@ -88,18 +92,24 @@ const remainingBytes = computed<number | null>(() => {
   return null;
 });
 
-const kindLabel = computed(() => {
-  const normalized = `taskKinds.${props.task.kind.replaceAll(".", "_")}`;
-  const original = `taskKinds.${props.task.kind}`;
-  return te(normalized) ? t(normalized) : te(original) ? t(original) : props.task.kind;
-});
+const kindLabel = computed(() => formatTaskKind(props.task.kind, t, te));
 
-const stageLabel = computed(() => {
-  const stage = props.task.progress.stage;
-  if (!stage) return null;
-  const key = `taskStages.${stage}`;
-  return te(key) ? t(key) : stage;
-});
+const taskCtx = computed(() =>
+  resolveTaskContext(
+    props.task,
+    workspace.unifiedInstances,
+    workspace.runtimeCatalog,
+    workspace.taskHints[props.task.id],
+    t,
+    te,
+  ),
+);
+
+const errorMessage = computed(() =>
+  props.task.error
+    ? formatErrorSummary(props.task.error.code, props.task.error.message, t, te)
+    : null,
+);
 
 const isNetworkFailure = computed(() => {
   const code = props.task.error?.code?.toUpperCase() ?? "";
@@ -127,46 +137,77 @@ const hasCheckpointResult = computed(
         <div class="row-wrap">
           <span class="task-kind">{{ kindLabel }}</span>
           <StatusBadge :status="task.state" />
-          <span v-if="stageLabel" class="badge">{{ stageLabel }}</span>
-          <span class="text-xs text-muted mono">#{{ formatShortId(task.id) }}</span>
+          <span v-if="taskCtx.parsedStage" class="badge badge-info">
+            {{ taskCtx.parsedStage.label }}
+          </span>
           <span v-if="task.attempt > 1" class="text-xs text-muted tabular">
             {{ t("tasks.attempt", { n: task.attempt }) }}
           </span>
         </div>
-        <div class="row-wrap text-xs text-muted tabular">
-          <span>{{ t("tasks.resource") }}: <code class="mono">{{ task.resource }}</code></span>
-          <span>·</span>
-          <span>{{ formatTimestamp(task.updatedAt, locale) }}</span>
+
+        <div class="row-wrap text-xs text-secondary">
+          <button
+            v-if="taskCtx.instanceId"
+            type="button"
+            class="task-instance-chip"
+            @click="emit('openInstance', taskCtx.instanceId)"
+          >
+            <Server :size="11" aria-hidden="true" />
+            <span>{{ taskCtx.instanceName ?? taskCtx.resourceLabel }}</span>
+          </button>
+          <span v-else class="badge">
+            {{ taskCtx.resourceLabel }}
+          </span>
+
+          <span
+            v-if="taskCtx.targetLabel && taskCtx.targetLabel !== taskCtx.instanceName"
+            class="badge badge-accent"
+          >
+            <Package :size="11" aria-hidden="true" />
+            {{ taskCtx.targetLabel }}
+          </span>
+
+          <span class="text-muted tabular">{{ formatTimestamp(task.updatedAt, locale) }}</span>
         </div>
       </div>
 
       <div class="row">
-        <button
-          v-if="isActive && canCancel && task.state !== 'cancel_requested'"
-          type="button"
-          class="btn btn-sm"
-          :disabled="busy"
-          @click="emit('cancel', task.id)"
-        >
-          <Square :size="12" aria-hidden="true" />
-          {{ t("actions.cancel") }}
-        </button>
-        <button
-          v-if="allowRetry"
-          type="button"
-          class="btn btn-sm btn-soft"
-          :disabled="busy"
-          @click="emit('retry', task.id)"
-        >
-          <RotateCcw :size="12" aria-hidden="true" />
-          {{ t("actions.retry") }}
-        </button>
+        <UiTooltip :text="busy ? t('actions.processing') : undefined">
+          <button
+            v-if="isActive && canCancel && task.state !== 'cancel_requested'"
+            type="button"
+            class="btn btn-sm"
+            :disabled="busy"
+            @click="emit('cancel', task.id)"
+          >
+            <Square :size="12" aria-hidden="true" />
+            {{ t("actions.cancel") }}
+          </button>
+        </UiTooltip>
+        <UiTooltip :text="busy ? t('actions.processing') : undefined">
+          <button
+            v-if="allowRetry"
+            type="button"
+            class="btn btn-sm btn-soft"
+            :disabled="busy"
+            @click="emit('retry', task.id)"
+          >
+            <RotateCcw :size="12" aria-hidden="true" />
+            {{ t("actions.retry") }}
+          </button>
+        </UiTooltip>
       </div>
     </div>
 
     <!-- Real Progress Bar: determinate ONLY when total is genuinely known -->
     <div v-if="isActive || task.progress.bytes !== undefined" class="stack-sm">
-      <div class="progress-track" role="progressbar" :aria-valuenow="determinatePercent ?? undefined" aria-valuemin="0" aria-valuemax="100">
+      <div
+        class="progress-track"
+        role="progressbar"
+        :aria-valuenow="determinatePercent ?? undefined"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
         <div
           v-if="determinatePercent !== null"
           class="progress-fill"
@@ -189,7 +230,7 @@ const hasCheckpointResult = computed(
             ({{ t("tasks.remaining", { size: formatBytes(remainingBytes) }) }})
           </span>
           <span v-if="task.progress.unit !== 'bytes' && task.progress.total > 0">
-            {{ task.progress.completed }} / {{ task.progress.total }} {{ task.progress.unit }}
+            {{ task.progress.completed }} / {{ task.progress.total }}
           </span>
         </div>
         <div class="row-wrap">
@@ -207,8 +248,8 @@ const hasCheckpointResult = computed(
     <div v-if="task.error" class="banner banner-danger">
       <div class="banner-body">
         <div class="row-wrap">
-          <span class="banner-title">{{ te('errorCodes.' + task.error.code) ? t('errorCodes.' + task.error.code) : task.error.message }}</span>
-          <code class="text-xs text-muted">{{ task.error.code }}</code>
+          <span class="banner-title">{{ errorMessage }}</span>
+          <code v-if="task.error.code && errorMessage !== task.error.code" class="text-xs text-muted">{{ task.error.code }}</code>
         </div>
         <div v-if="isNetworkFailure" class="banner-actions">
           <button type="button" class="btn btn-sm" @click="emit('openNetwork')">
@@ -219,7 +260,7 @@ const hasCheckpointResult = computed(
       </div>
     </div>
 
-    <!-- Committed checkpoint notice -->
+    <!-- Collapsible developer receipt -->
     <div v-if="!compact && (hasCheckpointResult || task.error?.diagnostics)" class="stack-sm">
       <button
         type="button"
@@ -235,6 +276,10 @@ const hasCheckpointResult = computed(
       <pre v-if="showDetails" class="code-block text-xs">{{
         JSON.stringify(
           {
+            id: task.id,
+            kind: task.kind,
+            resource: task.resource,
+            errorCode: task.error?.code ?? null,
             result: task.result,
             diagnostics: task.error?.diagnostics ?? null,
           },
@@ -265,5 +310,28 @@ const hasCheckpointResult = computed(
 .task-kind {
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.task-instance-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  min-height: 22px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.task-instance-chip:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 </style>

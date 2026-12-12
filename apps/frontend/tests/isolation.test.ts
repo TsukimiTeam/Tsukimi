@@ -5,6 +5,7 @@ import { i18n } from "@/i18n";
 import ExecutionModePicker from "@/components/instance/ExecutionModePicker.vue";
 import IsolationSettings from "@/components/instance/IsolationSettings.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
+import UiSelect from "@/components/ui/UiSelect.vue";
 
 const api = vi.hoisted(() => ({ isolationCapabilities: vi.fn(), instanceIsolation: vi.fn(), updateInstanceIsolation: vi.fn() }));
 vi.mock("@/stores/connection", () => ({ useConnectionStore: () => ({ isLocalIpc: true, hasCapability: () => true, scopeKey: "fixture", getClient: () => api }) }));
@@ -18,7 +19,7 @@ describe("Execution permission controls", () => {
   beforeEach(() => vi.resetAllMocks());
   it("requires an explicit selection and shows blocked execution truthfully", async () => {
     api.isolationCapabilities.mockResolvedValue(saved.capabilities);
-    const view = mount(ExecutionModePicker, { props: { modelValue: null }, global: { plugins: [i18n] } });
+    const view = mount(ExecutionModePicker, { props: { modelValue: null }, global: { plugins: [i18n], stubs: { teleport: true } } });
     await flushPromises();
     expect(view.findAll<HTMLInputElement>('input[type="radio"]').every((radio) => !radio.element.checked)).toBe(true);
     await view.get('input[value="isolated"]').setValue();
@@ -32,7 +33,8 @@ describe("Execution permission controls", () => {
     api.updateInstanceIsolation.mockImplementation(async (_id, input) => ({ ...saved, policy: input.policy, revision: 1, status: "blocked" }));
     const view = mount(IsolationSettings, { props: { instanceId: "a".repeat(32) }, global: { plugins: [i18n], stubs: { teleport: true } } });
     await flushPromises();
-    await view.get("select").setValue("isolated");
+    view.findComponent(UiSelect).vm.$emit("update:modelValue", "isolated");
+    await flushPromises();
     const add = view.findAll("button").find((button) => button.text() === i18n.global.t("isolation.addDirectory"));
     await add!.trigger("click");
     await view.get(`input[aria-label="${i18n.global.t("isolation.path")}"]`).setValue("D:\\isolated-fixture");

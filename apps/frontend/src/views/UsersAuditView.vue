@@ -12,6 +12,8 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
@@ -31,7 +33,6 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref<unknown>(null);
 
-// Editor modal
 const modalOpen = ref(false);
 const isEditing = ref(false);
 const formUsername = ref("");
@@ -40,6 +41,12 @@ const formEnabled = ref(true);
 const formPassword = ref("");
 const formRevision = ref<number | null>(null);
 const grantMatrix = ref<Record<string, { instances: boolean; events: boolean; files: boolean }>>({});
+
+const roleOptions = computed<SelectOption[]>(() => [
+  { value: "viewer", label: t("users.roleViewer") },
+  { value: "operator", label: t("users.roleOperator") },
+  { value: "admin", label: t("users.roleAdmin") },
+]);
 
 const usernameError = computed(() =>
   !isEditing.value && formUsername.value ? validateRemoteUsername(formUsername.value.trim()) : null,
@@ -164,7 +171,7 @@ async function confirmSave(): Promise<void> {
     }
     formPassword.value = "";
     modalOpen.value = false;
-    toast.push("ok", t("users.title"));
+    toast.push("ok", t("users.title"), t("settings.saved"));
     await loadData();
   } catch (err) {
     error.value = err;
@@ -187,7 +194,7 @@ onMounted(() => {
       </div>
       <div class="page-actions">
         <button type="button" class="btn" :disabled="loading" @click="loadData">
-          <RefreshCw :size="14" aria-hidden="true" />
+          <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
           {{ t("actions.refresh") }}
         </button>
         <button
@@ -209,7 +216,7 @@ onMounted(() => {
         <div class="panel-header">
           <h2 class="panel-title">
             <ShieldCheck :size="15" aria-hidden="true" />
-            Named Remote Accounts ({{ accounts.length }})
+            {{ t("users.title") }} ({{ accounts.length }})
           </h2>
         </div>
         <div class="table-wrap">
@@ -218,10 +225,10 @@ onMounted(() => {
               <tr>
                 <th>{{ t("users.username") }}</th>
                 <th>{{ t("users.role") }}</th>
-                <th>Status</th>
+                <th>{{ t("common.status") }}</th>
                 <th>{{ t("users.grants") }}</th>
                 <th>Rev</th>
-                <th>Actions</th>
+                <th>{{ t("common.actions") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -235,8 +242,8 @@ onMounted(() => {
                 <td class="text-xs mono">
                   {{
                     acc.role === "admin"
-                      ? "all readable projections"
-                      : `${acc.grants.length} instance grant(s)`
+                      ? t("users.roleAdmin")
+                      : `${acc.grants.length}`
                   }}
                 </td>
                 <td class="tabular text-xs">{{ acc.revision }}</td>
@@ -260,13 +267,13 @@ onMounted(() => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Seq</th>
-                <th>Time</th>
-                <th>Subject</th>
-                <th>Action</th>
-                <th>Outcome</th>
-                <th>Instance</th>
-                <th>Request ID</th>
+                <th>#</th>
+                <th>{{ t("common.time") }}</th>
+                <th>{{ t("users.username") }}</th>
+                <th>{{ t("common.action") }}</th>
+                <th>{{ t("common.result") }}</th>
+                <th>{{ t("tasks.belongToInstance") }}</th>
+                <th>ID</th>
               </tr>
             </thead>
             <tbody>
@@ -296,7 +303,6 @@ onMounted(() => {
     <ConfirmModal
       :open="modalOpen"
       :title="isEditing ? t('users.editAccount') : t('users.createAccount')"
-      :impact="'Account changes immediately revoke active remote sessions for this user.'"
       :loading="saving"
       size="lg"
       @close="modalOpen = false; formPassword = ''"
@@ -306,22 +312,24 @@ onMounted(() => {
         <div class="grid-2">
           <div class="field">
             <label class="field-label">{{ t("users.username") }}</label>
-            <input
-              v-model="formUsername"
-              type="text"
-              class="input mono"
-              :disabled="isEditing"
-              placeholder="ops-viewer"
-            />
+            <UiTooltip :text="isEditing ? t('users.editAccount') : undefined" block>
+              <input
+                v-model="formUsername"
+                type="text"
+                class="input mono"
+                :disabled="isEditing"
+                placeholder="ops-viewer"
+              />
+            </UiTooltip>
             <span v-if="usernameError" class="field-error">{{ usernameError }}</span>
           </div>
           <div class="field">
             <label class="field-label">{{ t("users.role") }}</label>
-            <select v-model="formRole" class="select">
-              <option value="viewer">{{ t("users.roleViewer") }}</option>
-              <option value="operator">{{ t("users.roleOperator") }}</option>
-              <option value="admin">{{ t("users.roleAdmin") }}</option>
-            </select>
+            <UiSelect
+              :model-value="formRole"
+              :options="roleOptions"
+              @update:model-value="(val) => { formRole = val as RemoteRole; }"
+            />
           </div>
         </div>
 

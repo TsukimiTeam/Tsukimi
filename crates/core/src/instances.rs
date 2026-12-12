@@ -900,18 +900,30 @@ impl Engine {
         cancellation: CancellationToken,
     ) -> Result<tsukimi_framework::InstallRequest> {
         let mut connection = self.pool().acquire().await?;
-        let node = managed_runtime(&mut connection, &request.node_runtime_id, "node").await?;
-        let pnpm = managed_runtime(&mut connection, &request.pnpm_runtime_id, "pnpm").await?;
+        let node = crate::selected_runtime::selected_runtime(
+            &mut connection,
+            &request.node_runtime_id,
+            "node",
+        )
+        .await?;
+        let pnpm = crate::selected_runtime::selected_runtime(
+            &mut connection,
+            &request.pnpm_runtime_id,
+            "pnpm",
+        )
+        .await?;
         drop(connection);
         let node = self
-            .resolve_managed(node, "node", cancellation.clone())
+            .resolve_selected(node, "node", cancellation.clone())
             .await?;
-        let pnpm_script = self.resolve_managed(pnpm, "pnpm", cancellation).await?;
+        let pnpm_script = self
+            .resolve_selected_with_node(pnpm, "pnpm", Some(node.path.as_path()), cancellation)
+            .await?;
         Ok(tsukimi_framework::InstallRequest {
             provider: request.framework,
             target: PathBuf::from(&request.project_path),
-            node,
-            pnpm_script,
+            node: node.path,
+            pnpm_script: pnpm_script.path,
             allow_dependency_resolution: request.prepare_dependencies,
             allow_lifecycle_scripts: false,
         })
@@ -988,8 +1000,12 @@ impl Engine {
             "redis_windows",
         )
         .await?;
-        let browser =
-            managed_runtime(&mut connection, &launch.browser_runtime_id, "browser").await?;
+        let browser = crate::selected_runtime::selected_runtime(
+            &mut connection,
+            &launch.browser_runtime_id,
+            "browser",
+        )
+        .await?;
         review.steps.retain(|step| {
             step != "blocked_configure_private_database_and_ports"
                 && step != "blocked_health_and_optional_start"

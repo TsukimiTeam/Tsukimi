@@ -27,6 +27,8 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useToastStore } from "@/stores/toast";
 import { formatBytes, formatDurationMs, newIdempotencyKey } from "@/utils/format";
@@ -70,6 +72,27 @@ const leveldbResult = ref<LevelDbInspection | null>(null);
 const leveldbLoading = ref(false);
 
 const canRedisWrite = computed(() => connection.hasCapability("database.redisWrite"));
+
+const redisDbOptions: SelectOption[] = Array.from({ length: 16 }, (_, idx) => ({
+  value: String(idx),
+  label: `DB ${idx}`,
+}));
+
+const sqliteDbOptions = computed<SelectOption[]>(() =>
+  (sqliteScan.value?.items ?? []).map((db) => ({
+    value: db.path,
+    label: db.path,
+    description: `${formatBytes(db.bytes)} · ${db.journalMode}`,
+  })),
+);
+
+const sqliteTableOptions = computed<SelectOption[]>(() =>
+  (sqliteSchema.value?.tables ?? []).map((tbl) => ({
+    value: tbl.name,
+    label: tbl.name,
+    badge: `${tbl.columns.length} cols`,
+  })),
+);
 
 async function loadRedisStatus(): Promise<void> {
   if (!connection.hasCapability("database.redisRead")) return;
@@ -174,7 +197,9 @@ async function confirmRedisWrite(): Promise<void> {
     redisWriteReceipt.value = receipt;
     toast.push(
       receipt.outcome === "applied" ? "ok" : "warn",
-      `Redis: ${receipt.outcome}`,
+      receipt.outcome === "applied"
+        ? t("database.redisWriteApplied")
+        : t("database.redisWriteResult", { outcome: receipt.outcome }),
     );
     await readRedisKey(keyHex);
   } catch (err) {
@@ -252,6 +277,16 @@ async function querySqlite(offset = 0): Promise<void> {
   }
 }
 
+function onSelectSqliteDb(nextPath: string): void {
+  selectedSqliteDb.value = nextPath;
+  void loadSqliteSchema();
+}
+
+function onSelectSqliteTable(nextTable: string): void {
+  selectedTable.value = nextTable;
+  void querySqlite(0);
+}
+
 async function exportSqlite(format: "csv" | "json"): Promise<void> {
   if (!selectedSqliteDb.value || !selectedTable.value) return;
   error.value = null;
@@ -276,7 +311,7 @@ async function exportSqlite(format: "csv" | "json"): Promise<void> {
     a.download = `${selectedTable.value}-page.${format}`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.push("ok", `${res.rows} rows exported (${format.toUpperCase()})`);
+    toast.push("ok", t("database.sqliteExported", { rows: res.rows, format: format.toUpperCase() }));
   } catch (err) {
     error.value = err;
   }
@@ -337,7 +372,7 @@ onMounted(() => {
           <div class="row-between">
             <div class="row-wrap">
               <Database :size="16" class="text-muted" aria-hidden="true" />
-              <span style="font-weight: 600">Managed Redis</span>
+              <span style="font-weight: 600">{{ t("database.managedRedis") }}</span>
               <StatusBadge :status="redisStatus?.state ?? 'unknown'" />
               <span v-if="redisStatus?.ownership" class="badge">{{ redisStatus.ownership }}</span>
               <span v-if="redisStatus?.reason" class="text-xs text-muted mono">{{ redisStatus.reason }}</span>
@@ -350,22 +385,22 @@ onMounted(() => {
 
           <div v-if="redisStatus?.info" class="grid-4">
             <div class="metric-tile">
-              <span class="metric-label">Version / Port</span>
+              <span class="metric-label">{{ t("database.metricVersionPort") }}</span>
               <span class="metric-value mono">{{ redisStatus.info.version }}</span>
               <span class="metric-meta mono">:{{ redisStatus.info.port }} · PID {{ redisStatus.info.pid }}</span>
             </div>
             <div class="metric-tile">
-              <span class="metric-label">Memory Used</span>
+              <span class="metric-label">{{ t("database.metricMemory") }}</span>
               <span class="metric-value tabular">{{ formatBytes(redisStatus.info.memory.usedBytes) }}</span>
               <span class="metric-meta tabular">Peak: {{ formatBytes(redisStatus.info.memory.peakBytes) }}</span>
             </div>
             <div class="metric-tile">
-              <span class="metric-label">Clients / Uptime</span>
+              <span class="metric-label">{{ t("database.metricClientsUptime") }}</span>
               <span class="metric-value tabular">{{ redisStatus.info.clients.connected }}</span>
               <span class="metric-meta tabular">{{ formatDurationMs(redisStatus.info.uptimeSeconds * 1000) }}</span>
             </div>
             <div class="metric-tile">
-              <span class="metric-label">Persistence (RDB / AOF)</span>
+              <span class="metric-label">{{ t("database.metricPersistence") }}</span>
               <span class="metric-value text-sm">
                 RDB: {{ redisStatus.info.persistence.rdbLastSaveOk ? "OK" : "Issue" }}
               </span>
@@ -377,9 +412,17 @@ onMounted(() => {
 
           <div v-if="redisStatus?.state === 'online'" class="row-wrap">
             <label class="field-label" for="redis-db-sel">{{ t("database.redisDbIndex") }}</label>
-            <select id="redis-db-sel" v-model.number="redisDb" class="select" style="width: 100px">
-              <option v-for="i in 16" :key="i - 1" :value="i - 1">DB {{ i - 1 }}</option>
-            </select>
+            <div style="width: 120px">
+              <UiSelect
+                id="redis-db-sel"
+                :model-value="String(redisDb)"
+                :options="redisDbOptions"
+                size="sm"
+                :searchable="false"
+                :aria-label="t('database.redisDbIndex')"
+                @update:model-value="(val) => { redisDb = Number(val); }"
+              />
+            </div>
             <button type="button" class="btn btn-primary btn-sm" :disabled="redisLoading" @click="scanRedis(null)">
               <Search :size="13" aria-hidden="true" />
               {{ t("database.redisScanBtn") }}
@@ -510,22 +553,24 @@ onMounted(() => {
           </div>
 
           <div v-if="sqliteScan && sqliteScan.items.length > 0" class="row-wrap">
-            <select v-model="selectedSqliteDb" class="select" style="max-width: 300px" @change="loadSqliteSchema">
-              <option v-for="db in sqliteScan.items" :key="db.path" :value="db.path">
-                {{ db.path }} ({{ formatBytes(db.bytes) }} · {{ db.journalMode }})
-              </option>
-            </select>
-            <select
-              v-if="sqliteSchema"
-              v-model="selectedTable"
-              class="select"
-              style="max-width: 240px"
-              @change="querySqlite(0)"
-            >
-              <option v-for="tbl in sqliteSchema.tables" :key="tbl.name" :value="tbl.name">
-                {{ tbl.name }} ({{ tbl.columns.length }} cols)
-              </option>
-            </select>
+            <div style="min-width: 240px; max-width: 340px; flex: 1">
+              <UiSelect
+                :model-value="selectedSqliteDb"
+                :options="sqliteDbOptions"
+                size="sm"
+                :aria-label="t('database.tabSqlite')"
+                @update:model-value="onSelectSqliteDb"
+              />
+            </div>
+            <div v-if="sqliteSchema" style="min-width: 200px; max-width: 280px; flex: 1">
+              <UiSelect
+                :model-value="selectedTable"
+                :options="sqliteTableOptions"
+                size="sm"
+                :aria-label="t('common.target')"
+                @update:model-value="onSelectSqliteTable"
+              />
+            </div>
             <button v-if="sqlitePage" type="button" class="btn btn-sm" @click="exportSqlite('csv')">
               <Download :size="13" aria-hidden="true" />
               {{ t("database.sqliteExportCsv") }}
@@ -594,19 +639,21 @@ onMounted(() => {
               <label class="field-label" for="ldb-path">{{ t("database.leveldbPathLabel") }}</label>
               <input id="ldb-path" v-model="leveldbPath" type="text" class="input mono" />
             </div>
-            <button type="button" class="btn btn-primary" :disabled="leveldbLoading" @click="runLevelDbInspect">
-              {{ t("database.leveldbInspectBtn") }}
-            </button>
+            <UiTooltip :text="!leveldbPath.trim() ? t('database.leveldbPathRequired') : undefined">
+              <button type="button" class="btn btn-primary" :disabled="leveldbLoading || !leveldbPath.trim()" @click="runLevelDbInspect">
+                {{ t("database.leveldbInspectBtn") }}
+              </button>
+            </UiTooltip>
           </div>
 
           <div v-if="leveldbResult" class="panel-subtle panel-body kv-grid">
-            <span class="kv-key">Layout</span>
+            <span class="kv-key">{{ t("database.leveldbLayout") }}</span>
             <span class="kv-val mono">{{ leveldbResult.layout }}</span>
-            <span class="kv-key">Lock State</span>
+            <span class="kv-key">{{ t("database.leveldbLockState") }}</span>
             <span class="kv-val"><StatusBadge :status="leveldbResult.lockState" /></span>
-            <span class="kv-key">Lock Evidence</span>
+            <span class="kv-key">{{ t("database.leveldbLockEvidence") }}</span>
             <span class="kv-val mono">{{ leveldbResult.lockEvidence }}</span>
-            <span class="kv-key">Access</span>
+            <span class="kv-key">{{ t("database.leveldbAccess") }}</span>
             <span class="kv-val mono">{{ leveldbResult.access }}</span>
           </div>
         </div>

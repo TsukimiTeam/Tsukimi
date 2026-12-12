@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref, watch, toRaw } from "vue";
+import { computed, onMounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InstanceIsolation, IsolationPolicy } from "@tsukimi/types";
 import { useConnectionStore } from "@/stores/connection";
 import { newIdempotencyKey } from "@/utils/format";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
 
 const props = defineProps<{ instanceId: string }>();
 const { t } = useI18n();
@@ -16,6 +17,17 @@ const error = ref<unknown>(null);
 const saving = ref(false);
 const confirming = ref(false);
 let generation = 0;
+
+const modeOptions = computed<SelectOption[]>(() => [
+  { value: "normal", label: t("isolation.normal") },
+  { value: "isolated", label: t("isolation.isolated") },
+]);
+
+const protocolOptions: SelectOption[] = [
+  { value: "tcp", label: "TCP" },
+  { value: "udp", label: "UDP" },
+];
+
 async function load(): Promise<void> {
   const request = ++generation;
   confirming.value = false;
@@ -29,6 +41,7 @@ async function load(): Promise<void> {
     policy.value = structuredClone(value.policy);
   } catch (failure) { if (request === generation) error.value = failure; }
 }
+
 async function save(): Promise<void> {
   if (!current.value || !policy.value) return;
   saving.value = true;
@@ -46,6 +59,7 @@ async function save(): Promise<void> {
   } catch (failure) { if (request === generation) error.value = failure; }
   finally { saving.value = false; }
 }
+
 watch(() => [props.instanceId, connection.scopeKey], load);
 onMounted(load);
 </script>
@@ -55,12 +69,16 @@ onMounted(load);
     <h3 class="panel-title">{{ t("isolation.title") }}</h3>
     <ErrorBanner v-if="error" :error="error" @resync="load" @retry="load" />
     <template v-if="policy && current">
-      <label class="field">{{ t("isolation.mode") }}
-        <select v-model="policy.mode" class="select" :disabled="saving">
-          <option value="normal">{{ t("isolation.normal") }}</option>
-          <option value="isolated">{{ t("isolation.isolated") }}</option>
-        </select>
-      </label>
+      <div class="field">
+        <span class="field-label">{{ t("isolation.mode") }}</span>
+        <UiSelect
+          :model-value="policy.mode"
+          :options="modeOptions"
+          :disabled="saving"
+          :aria-label="t('isolation.mode')"
+          @update:model-value="(val) => { if (policy) policy.mode = val as IsolationPolicy['mode']; }"
+        />
+      </div>
       <template v-if="policy.mode === 'isolated'">
         <p class="text-sm text-warn" role="status">{{ current.capabilities.backend }} · {{ t("isolation.blocked") }}</p>
         <p class="text-sm text-secondary">{{ t("isolation.authorizedData") }}</p>
@@ -69,7 +87,15 @@ onMounted(load);
           <legend>{{ t(`isolation.${kind}`) }}</legend>
           <div v-for="(endpoint, index) in policy.network[kind]" :key="index" class="row-wrap">
             <input v-model="endpoint.address" class="input" :aria-label="t('isolation.address')" />
-            <select v-model="endpoint.protocol" class="select" :aria-label="t('isolation.protocol')"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+            <div style="width: 108px">
+              <UiSelect
+                :model-value="endpoint.protocol"
+                :options="protocolOptions"
+                size="sm"
+                :aria-label="t('isolation.protocol')"
+                @update:model-value="(val) => { endpoint.protocol = val as 'tcp' | 'udp'; }"
+              />
+            </div>
             <input v-model.number="endpoint.port" class="input" type="number" min="1" max="65535" :aria-label="t('isolation.port')" />
             <button class="btn btn-sm" type="button" @click="policy.network[kind].splice(index, 1)">{{ t("isolation.remove") }}</button>
           </div>
@@ -79,7 +105,15 @@ onMounted(load);
           <legend>{{ t("isolation.inbound") }}</legend>
           <div v-for="(mapping, index) in policy.network.inbound" :key="index" class="row-wrap">
             <input v-model="mapping.listenAddress" class="input" :aria-label="t('isolation.address')" />
-            <select v-model="mapping.protocol" class="select" :aria-label="t('isolation.protocol')"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+            <div style="width: 108px">
+              <UiSelect
+                :model-value="mapping.protocol"
+                :options="protocolOptions"
+                size="sm"
+                :aria-label="t('isolation.protocol')"
+                @update:model-value="(val) => { mapping.protocol = val as 'tcp' | 'udp'; }"
+              />
+            </div>
             <input v-model.number="mapping.hostPort" class="input" type="number" min="1" max="65535" :aria-label="t('isolation.hostPort')" />
             <input v-model.number="mapping.guestPort" class="input" type="number" min="1" max="65535" :aria-label="t('isolation.guestPort')" />
             <button class="btn btn-sm" type="button" @click="policy.network.inbound.splice(index, 1)">{{ t("isolation.remove") }}</button>
@@ -97,7 +131,9 @@ onMounted(load);
         </fieldset>
       </template>
       <p class="text-xs text-secondary">{{ t("isolation.stopped") }}</p>
-      <button class="btn" type="button" :disabled="saving" @click="confirming = true">{{ t("isolation.save") }}</button>
+      <div>
+        <button class="btn" type="button" :disabled="saving" @click="confirming = true">{{ t("isolation.save") }}</button>
+      </div>
     </template>
     <ConfirmModal :open="confirming" :title="t('isolation.save')" :impact="t('isolation.changeImpact')" :loading="saving" @close="confirming = false" @confirm="save" />
   </section>

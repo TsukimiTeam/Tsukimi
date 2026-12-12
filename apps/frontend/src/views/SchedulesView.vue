@@ -8,6 +8,8 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import CapabilityGate from "@/components/ui/CapabilityGate.vue";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useToastStore } from "@/stores/toast";
@@ -23,6 +25,35 @@ const routeInstanceId = computed(() => (typeof route.params.id === "string" ? ro
 const selectedInstanceId = ref(routeInstanceId.value ?? "");
 const effectiveInstanceId = computed(() => routeInstanceId.value ?? selectedInstanceId.value);
 
+const instanceOptions = computed<SelectOption[]>(() => [
+  { value: "", label: t("actions.selectInstance") },
+  ...workspace.unifiedInstances.map((inst) => ({
+    value: inst.id,
+    label: inst.name,
+    badge: inst.framework,
+  })),
+]);
+
+const actionOptions = computed<SelectOption[]>(() => [
+  { value: "restart", label: t("schedules.actionRestart") },
+  {
+    value: "sqlite_backup",
+    label: t("schedules.actionSqliteBackup"),
+    disabled: !connection.hasCapability("schedules.sqliteBackup"),
+    disabledReason: t("capabilities.defaultUnsupported"),
+  },
+]);
+
+const recurrenceOptions = computed<SelectOption[]>(() => [
+  { value: "interval", label: t("schedules.recurrenceInterval") },
+  { value: "daily", label: t("schedules.recurrenceDaily") },
+]);
+
+const missedPolicyOptions = computed<SelectOption[]>(() => [
+  { value: "skip", label: t("schedules.missedSkip") },
+  { value: "run_once", label: t("schedules.missedRunOnce") },
+]);
+
 const schedules = ref<InstanceSchedule[]>([]);
 const selectedSchedule = ref<InstanceSchedule | null>(null);
 const runs = ref<ScheduleRun[]>([]);
@@ -30,7 +61,6 @@ const loading = ref(false);
 const saving = ref(false);
 const error = ref<unknown>(null);
 
-// Create / Edit modal state
 const editorOpen = ref(false);
 const editingId = ref<string | null>(null);
 const editingRevision = ref<number | null>(null);
@@ -139,7 +169,7 @@ async function saveSchedule(payload: { confirmedSensitive: boolean }): Promise<v
       await client.createInstanceSchedule(effectiveInstanceId.value, body, newIdempotencyKey());
     }
     editorOpen.value = false;
-    toast.push("ok", t("schedules.title"));
+    toast.push("ok", t("schedules.title"), t("settings.saved"));
     await loadSchedules();
   } catch (err) {
     error.value = err;
@@ -170,21 +200,20 @@ onMounted(() => {
         <p class="page-subtitle">{{ t("schedules.subtitle") }}</p>
       </div>
       <div class="page-actions">
-        <select
-          v-if="!routeInstanceId"
-          v-model="selectedInstanceId"
-          class="select"
-          style="width: 220px"
-        >
-          <option value="">— {{ t("actions.selectInstance") }} —</option>
-          <option v-for="inst in workspace.unifiedInstances" :key="inst.id" :value="inst.id">
-            {{ inst.name }}
-          </option>
-        </select>
-        <button type="button" class="btn" :disabled="!effectiveInstanceId || loading" @click="loadSchedules">
-          <RefreshCw :size="14" aria-hidden="true" />
-          {{ t("actions.refresh") }}
-        </button>
+        <div v-if="!routeInstanceId" style="width: 220px">
+          <UiSelect
+            v-model="selectedInstanceId"
+            :options="instanceOptions"
+            size="sm"
+            :placeholder="t('actions.selectInstance')"
+          />
+        </div>
+        <UiTooltip :text="!effectiveInstanceId ? t('actions.selectInstance') : undefined">
+          <button type="button" class="btn" :disabled="!effectiveInstanceId || loading" @click="loadSchedules">
+            <RefreshCw :size="14" :class="{ spin: loading }" aria-hidden="true" />
+            {{ t("actions.refresh") }}
+          </button>
+        </UiTooltip>
         <button
           v-if="connection.hasCapability('schedules.restart') && effectiveInstanceId"
           type="button"
@@ -212,12 +241,12 @@ onMounted(() => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Action</th>
-                <th>Recurrence</th>
-                <th>Missed Policy</th>
-                <th>Status</th>
+                <th>{{ t("common.action") }}</th>
+                <th>{{ t("common.schedule") }}</th>
+                <th>{{ t("common.type") }}</th>
+                <th>{{ t("common.status") }}</th>
                 <th>{{ t("schedules.nextRunAt") }}</th>
-                <th>Actions</th>
+                <th>{{ t("common.actions") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -240,7 +269,9 @@ onMounted(() => {
                     (UTC{{ s.recurrence.utcOffsetMinutes >= 0 ? "+" : "" }}{{ s.recurrence.utcOffsetMinutes }}m)
                   </template>
                 </td>
-                <td class="mono text-xs">{{ s.missedPolicy }}</td>
+                <td class="text-xs">
+                  {{ s.missedPolicy === "skip" ? t("schedules.missedSkip") : t("schedules.missedRunOnce") }}
+                </td>
                 <td><StatusBadge :status="s.enabled ? 'enabled' : 'disabled'" /></td>
                 <td class="tabular text-xs">{{ formatTimestamp(s.nextRunAt, locale) }}</td>
                 <td>
@@ -270,11 +301,11 @@ onMounted(() => {
           <table class="data-table">
             <thead>
               <tr>
-                <th>Scheduled For</th>
-                <th>State</th>
-                <th>Skip Reason</th>
-                <th>Task ID</th>
-                <th>Error</th>
+                <th>{{ t("common.time") }}</th>
+                <th>{{ t("common.status") }}</th>
+                <th>{{ t("common.reason") }}</th>
+                <th>ID</th>
+                <th>{{ t("common.code") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -309,16 +340,12 @@ onMounted(() => {
     >
       <div class="stack">
         <div class="field">
-          <label class="field-label">Action</label>
-          <select v-model="formAction" class="select">
-            <option value="restart">{{ t("schedules.actionRestart") }}</option>
-            <option
-              value="sqlite_backup"
-              :disabled="!connection.hasCapability('schedules.sqliteBackup')"
-            >
-              {{ t("schedules.actionSqliteBackup") }}
-            </option>
-          </select>
+          <label class="field-label">{{ t("common.action") }}</label>
+          <UiSelect
+            :model-value="formAction"
+            :options="actionOptions"
+            @update:model-value="(val) => { formAction = val as typeof formAction; }"
+          />
         </div>
 
         <div v-if="formAction === 'sqlite_backup'" class="field">
@@ -327,15 +354,16 @@ onMounted(() => {
         </div>
 
         <div class="field">
-          <label class="field-label">Recurrence</label>
-          <select v-model="formRecurrenceKind" class="select">
-            <option value="interval">{{ t("schedules.recurrenceInterval") }}</option>
-            <option value="daily">{{ t("schedules.recurrenceDaily") }}</option>
-          </select>
+          <label class="field-label">{{ t("common.schedule") }}</label>
+          <UiSelect
+            :model-value="formRecurrenceKind"
+            :options="recurrenceOptions"
+            @update:model-value="(val) => { formRecurrenceKind = val as typeof formRecurrenceKind; }"
+          />
         </div>
 
         <div v-if="formRecurrenceKind === 'interval'" class="field">
-          <label class="field-label">Seconds (300 – 604800)</label>
+          <label class="field-label">{{ t("schedules.recurrenceInterval") }} (300 – 604800)</label>
           <input v-model.number="formIntervalSeconds" type="number" class="input tabular" min="300" max="604800" />
         </div>
 
@@ -355,11 +383,12 @@ onMounted(() => {
         </div>
 
         <div class="field">
-          <label class="field-label">Missed Window Policy</label>
-          <select v-model="formMissedPolicy" class="select">
-            <option value="skip">{{ t("schedules.missedSkip") }}</option>
-            <option value="run_once">{{ t("schedules.missedRunOnce") }}</option>
-          </select>
+          <label class="field-label">{{ t("common.type") }}</label>
+          <UiSelect
+            :model-value="formMissedPolicy"
+            :options="missedPolicyOptions"
+            @update:model-value="(val) => { formMissedPolicy = val as typeof formMissedPolicy; }"
+          />
         </div>
 
         <label class="checkbox-row">

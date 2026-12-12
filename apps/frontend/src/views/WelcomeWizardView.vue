@@ -22,6 +22,8 @@ import {
 import TsukimiLogo from "@/components/brand/TsukimiLogo.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ErrorBanner from "@/components/ui/ErrorBanner.vue";
+import UiSelect, { type SelectOption } from "@/components/ui/UiSelect.vue";
+import UiTooltip from "@/components/ui/UiTooltip.vue";
 import { useConnectionStore } from "@/stores/connection";
 import { useWorkspaceStore } from "@/stores/workspace";
 import NativePathButton from "@/components/ui/NativePathButton.vue";
@@ -30,11 +32,12 @@ import { ACCENT_PRESETS, useThemeStore, type AccentPreset } from "@/stores/theme
 import { useToastStore } from "@/stores/toast";
 import { persistLocalePreference, type AppLocale } from "@/i18n";
 import { formatBytes, newIdempotencyKey } from "@/utils/format";
+import { formatProviderName } from "@/utils/presentation";
 import { validateProxyUrl, validateRootPreference } from "@/utils/validation";
 import { useOperationScope } from "@/composables/useOperationScope";
 
 const router = useRouter();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const connection = useConnectionStore();
 const workspace = useWorkspaceStore();
 const theme = useThemeStore();
@@ -76,6 +79,20 @@ const canEditNetwork = computed(() => connection.hasCapability("network.sources"
 const canProbeNetwork = computed(() => connection.hasCapability("network.probe"));
 const canDetectPlatform = computed(() => connection.hasCapability("runtime.detect"));
 
+const proxyModeOptions = computed<SelectOption[]>(() => [
+  { value: "auto", label: t("welcome.proxyAuto") },
+  { value: "system", label: t("welcome.proxySystem") },
+  { value: "manual", label: t("welcome.proxyManual") },
+  { value: "direct", label: t("welcome.proxyDirect") },
+]);
+
+const sourcePolicyOptions = computed<SelectOption[]>(() => [
+  { value: "officialFirst", label: t("welcome.policyOfficialFirst") },
+  { value: "mirrorFirst", label: t("welcome.policyMirrorFirst") },
+  { value: "auto", label: t("welcome.policyAuto") },
+  { value: "custom", label: t("welcome.policyCustom") },
+]);
+
 const pathValidationErrors = computed(() => ({
   runtimeRoot: validateRootPreference(runtimeRoot.value.trim() || null),
   projectRoot: validateRootPreference(projectRoot.value.trim() || null),
@@ -85,6 +102,22 @@ const pathValidationErrors = computed(() => ({
 const proxyUrlError = computed(() =>
   proxyMode.value === "manual" ? validateProxyUrl(proxyUrl.value) : null,
 );
+
+const probeDisabledReason = computed(() => {
+  if (!canProbeNetwork.value) return t("common.capabilityUnavailable");
+  if (proxyUrlError.value) return proxyUrlError.value;
+  return undefined;
+});
+
+const nextDisabledReason = computed(() => {
+  if (step.value === 1 && Object.values(pathValidationErrors.value).some(Boolean)) {
+    return t("settings.fixValidationErrors");
+  }
+  if (step.value === 2 && proxyUrlError.value) {
+    return proxyUrlError.value;
+  }
+  return undefined;
+});
 
 const accentLabelMap: Record<AccentPreset, string> = {
   indigo: "settings.accentIndigo",
@@ -465,22 +498,24 @@ onMounted(() => {
             <div class="grid-2">
               <div class="field">
                 <label class="field-label" for="wiz-proxy-mode">{{ t("welcome.proxyModeLabel") }}</label>
-                <select id="wiz-proxy-mode" v-model="proxyMode" class="select">
-                  <option value="auto">{{ t("welcome.proxyAuto") }}</option>
-                  <option value="system">{{ t("welcome.proxySystem") }}</option>
-                  <option value="manual">{{ t("welcome.proxyManual") }}</option>
-                  <option value="direct">{{ t("welcome.proxyDirect") }}</option>
-                </select>
+                <UiSelect
+                  id="wiz-proxy-mode"
+                  :model-value="proxyMode"
+                  :options="proxyModeOptions"
+                  :aria-label="t('welcome.proxyModeLabel')"
+                  @update:model-value="(val) => { proxyMode = val as NetworkConfiguration['manager']['proxy']['mode']; }"
+                />
               </div>
 
               <div class="field">
                 <label class="field-label" for="wiz-source-policy">{{ t("welcome.sourcePolicyLabel") }}</label>
-                <select id="wiz-source-policy" v-model="sourcePolicy" class="select">
-                  <option value="officialFirst">{{ t("welcome.policyOfficialFirst") }}</option>
-                  <option value="mirrorFirst">{{ t("welcome.policyMirrorFirst") }}</option>
-                  <option value="auto">{{ t("welcome.policyAuto") }}</option>
-                  <option value="custom">{{ t("welcome.policyCustom") }}</option>
-                </select>
+                <UiSelect
+                  id="wiz-source-policy"
+                  :model-value="sourcePolicy"
+                  :options="sourcePolicyOptions"
+                  :aria-label="t('welcome.sourcePolicyLabel')"
+                  @update:model-value="(val) => { sourcePolicy = val as NetworkConfiguration['manager']['sourcePolicy']; }"
+                />
               </div>
             </div>
 
@@ -499,15 +534,17 @@ onMounted(() => {
             <div class="panel-subtle panel-body stack">
               <div class="row-between">
                 <span class="text-sm" style="font-weight: 600">{{ t("welcome.probeNow") }}</span>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="!canProbeNetwork || probingNetwork || Boolean(proxyUrlError)"
-                  @click="runNetworkProbe"
-                >
-                  <Wifi :size="13" aria-hidden="true" />
-                  {{ probingNetwork ? t("actions.processing") : t("actions.probe") }}
-                </button>
+                <UiTooltip :text="probeDisabledReason">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :disabled="!canProbeNetwork || probingNetwork || Boolean(proxyUrlError)"
+                    @click="runNetworkProbe"
+                  >
+                    <Wifi :size="13" aria-hidden="true" />
+                    {{ probingNetwork ? t("actions.processing") : t("actions.probe") }}
+                  </button>
+                </UiTooltip>
               </div>
               <div v-if="probeReport" class="banner banner-ok">
                 <div class="banner-body">
@@ -531,15 +568,17 @@ onMounted(() => {
           <section v-else-if="step === 3" class="stack">
             <div class="row-between">
               <span class="field-label">{{ t("welcome.stepDetect") }}</span>
-              <button
-                type="button"
-                class="btn btn-sm"
-                :disabled="!canDetectPlatform || detectingPlatform"
-                @click="detectEnvironment"
-              >
-                <RefreshCw :size="13" aria-hidden="true" />
-                {{ t("actions.refresh") }}
-              </button>
+              <UiTooltip :text="!canDetectPlatform ? t('common.capabilityUnavailable') : undefined">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="!canDetectPlatform || detectingPlatform"
+                  @click="detectEnvironment"
+                >
+                  <RefreshCw :size="13" aria-hidden="true" />
+                  {{ t("actions.refresh") }}
+                </button>
+              </UiTooltip>
             </div>
 
             <div v-if="detectingPlatform" class="panel-subtle panel-body text-secondary">
@@ -579,7 +618,7 @@ onMounted(() => {
                     </thead>
                     <tbody>
                       <tr v-for="(cand, i) in platform.systemCandidates" :key="i">
-                        <td class="mono">{{ cand.provider }}</td>
+                        <td>{{ formatProviderName(cand.provider, t, te) }}</td>
                         <td class="mono">{{ cand.version ?? "—" }}</td>
                         <td><StatusBadge :status="cand.status" /></td>
                       </tr>
@@ -639,30 +678,30 @@ onMounted(() => {
         </div>
 
         <footer class="wizard-footer">
-          <button
-            type="button"
-            class="btn"
-            :disabled="step === 0 || saving"
-            @click="step -= 1"
-          >
-            <ChevronLeft :size="15" aria-hidden="true" />
-            {{ t("actions.previous") }}
-          </button>
+          <UiTooltip :text="step === 0 ? t('common.alreadyFirstStep') : undefined">
+            <button
+              type="button"
+              class="btn"
+              :disabled="step === 0 || saving"
+              @click="step -= 1"
+            >
+              <ChevronLeft :size="15" aria-hidden="true" />
+              {{ t("actions.previous") }}
+            </button>
+          </UiTooltip>
 
           <div class="row">
-            <button
-              v-if="step < steps.length - 1"
-              type="button"
-              class="btn btn-primary"
-              :disabled="
-                (step === 1 && Object.values(pathValidationErrors).some(Boolean)) ||
-                  (step === 2 && Boolean(proxyUrlError))
-              "
-              @click="goNext"
-            >
-              {{ t("actions.next") }}
-              <ChevronRight :size="15" aria-hidden="true" />
-            </button>
+            <UiTooltip v-if="step < steps.length - 1" :text="nextDisabledReason">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="Boolean(nextDisabledReason)"
+                @click="goNext"
+              >
+                {{ t("actions.next") }}
+                <ChevronRight :size="15" aria-hidden="true" />
+              </button>
+            </UiTooltip>
             <button
               v-else
               type="button"
@@ -681,8 +720,8 @@ onMounted(() => {
 
 <style scoped>
 .quick-start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; }
-.quick-start-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; text-align: left; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); transition: background 160ms var(--ease-standard), border-color 160ms var(--ease-standard); }
-.quick-start-card:hover { background: var(--bg-surface-hover); border-color: var(--accent); }
+.quick-start-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; text-align: left; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); transition: background 160ms var(--ease-standard), border-color 160ms var(--ease-standard), transform 180ms var(--ease-spring); }
+.quick-start-card:hover { background: var(--bg-surface-hover); border-color: var(--accent); transform: translateY(-2px); }
 .quick-start-card svg { color: var(--accent); }
 .quick-start-card span { color: var(--text-secondary); font-size: 13px; }
 

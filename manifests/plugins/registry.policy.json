@@ -1,0 +1,12 @@
+{
+  "registryId": "tsukimi-plugin-registry",
+  "url": "https://tsukimiteam.github.io/Tsukimi-Plugin-Registry/registry.json",
+  "keys": [
+    {
+      "id": "registry-ed25519-1",
+      "publicKey": "66760b559fec3ba45ef2d706874688c50f24f5df951f6ccc4b20580f918aaa75",
+      "notBefore": 1796909076,
+      "notAfter": 1828445376
+    }
+  ]
+}

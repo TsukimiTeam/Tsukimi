@@ -143,6 +143,12 @@ const themeIcon = computed(() => {
   return Monitor;
 });
 
+const themeTitle = computed(() => {
+  if (theme.preference === "light") return t("settings.themeLight");
+  if (theme.preference === "dark") return t("settings.themeDark");
+  return t("settings.themeSystem");
+});
+
 function cycleTheme(): void {
   const order = ["system", "light", "dark"] as const;
   const idx = order.indexOf(theme.preference);
@@ -326,7 +332,7 @@ onBeforeUnmount(() => {
             {{ t("actions.reconnect") }}
           </button>
 
-          <button v-if="!connection.isRemote" type="button" class="btn btn-icon btn-ghost relative-btn" :aria-label="t('shell.tasks')" @click="tasksOpen = true">
+          <button v-if="!connection.isRemote" type="button" class="btn btn-icon btn-ghost relative-btn" :aria-label="t('shell.tasks')" :title="t('shell.tasks')" @click="tasksOpen = true">
             <Download :size="16" aria-hidden="true" /><span v-if="workspace.activeTasks.length" class="notif-dot tabular">{{ workspace.activeTasks.length }}</span>
           </button>
           <!-- Notifications -->
@@ -334,6 +340,7 @@ onBeforeUnmount(() => {
             type="button"
             class="btn btn-icon btn-ghost relative-btn"
             :aria-label="t('nav.notifications')"
+            :title="t('nav.notifications')"
             @click="notificationsOpen = true"
           >
             <Bell :size="16" aria-hidden="true" />
@@ -344,7 +351,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="btn btn-icon btn-ghost"
-            :title="theme.preference"
+            :title="themeTitle"
             :aria-label="t('welcome.themeLabel')"
             @click="cycleTheme"
           >
@@ -414,7 +421,13 @@ onBeforeUnmount(() => {
   <TasksDrawer :open="tasksOpen" @close="tasksOpen = false" />
   <NotificationsDrawer :open="notificationsOpen" @close="notificationsOpen = false" />
 
-  <div class="toast-stack" aria-live="polite" aria-atomic="false">
+  <TransitionGroup
+    name="toast"
+    tag="div"
+    class="toast-stack"
+    aria-live="polite"
+    aria-atomic="false"
+  >
     <div
       v-for="item in toast.toasts"
       :key="item.id"
@@ -434,7 +447,7 @@ onBeforeUnmount(() => {
         <X :size="14" aria-hidden="true" />
       </button>
     </div>
-  </div>
+  </TransitionGroup>
 </template>
 
 <style scoped>
