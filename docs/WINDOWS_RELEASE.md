@@ -4,9 +4,9 @@
 
 ## Windows 测试预览
 
-`v0.0.1`、`v0.0.2` 和 `v0.0.3` 走预览流程。新增预览版本时，同步更新[预览版本清单](../distribution/tester-previews.json)、两个标签工作流和对应版本的 Release 文案。预览流程验证版本、原生 Windows 回归、制品与源码摘要，上传全部附件后以 prerelease 发布。预览关闭自动更新，下载权限与仓库一致。
+`v0.0.1` 至 `v0.0.4` 走预览流程。新增预览版本时，同步更新[预览版本清单](../distribution/tester-previews.json)、两个标签工作流和对应版本的 Release 文案。预览流程验证版本、原生 Windows 回归、制品与源码摘要，上传全部附件后以 prerelease 发布。预览关闭自动更新，下载权限与仓库一致。
 
-测试版链接微软系统提供的 Visual C++ Runtime。测试者需要先安装 Visual C++ Redistributable x64。便携版需要已有 WebView2，安装版按需下载微软的 WebView2 Bootstrapper。 [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) · [0.0.3 测试说明](../.github/release-notes/0.0.3-preview.md)
+测试版链接微软系统提供的 Visual C++ Runtime。测试者需要先安装 Visual C++ Redistributable x64。便携版需要已有 WebView2，安装版按需下载微软的 WebView2 Bootstrapper。 [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) · [0.0.4 测试说明](../.github/release-notes/0.0.4-preview.md)
 
 Rust 审计保留原始报告。唯一允许的预览例外为 `curve25519-dalek 4.1.3` 的 `RUSTSEC-2026-0620`，因为实际包由稳定版 Rust 强制构建不受影响的 `serial` 后端；别的公告、审计错误及正式版依旧按原有门禁处理。
 
