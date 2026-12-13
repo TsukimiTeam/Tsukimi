@@ -1,7 +1,7 @@
-name: Publish 0.0.1 tester preview
+name: Publish Windows tester preview
 on:
   push:
-    tags: ['v0.0.1']
+    tags: ['v0.0.1', 'v0.0.2']
 permissions:
   contents: read
 concurrency:
@@ -44,14 +44,14 @@ jobs:
         run: ./scripts/build_candidate.ps1
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: tsukimi-0.0.1-windows-x64-preview
+          name: tsukimi-${{ github.ref_name }}-windows-x64-preview
           path: target/release-candidate/publish/
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4.6.2
         if: always()
         with:
-          name: tsukimi-0.0.1-build-evidence
+          name: tsukimi-${{ github.ref_name }}-build-evidence
           path: |
             target/release-candidate/*.json
             target/release-candidate/*.log
@@ -74,20 +74,22 @@ jobs:
           node-version-file: .node-version
       - uses: actions/download-artifact@v4.3.0
         with:
-          name: tsukimi-0.0.1-windows-x64-preview
+          name: tsukimi-${{ github.ref_name }}-windows-x64-preview
           path: candidate
       - run: node scripts/release.mjs verify-preview candidate "$GITHUB_SHA"
       - name: Publish as a GitHub prerelease for testers
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: TsukimiTeam/Tsukim
+          RELEASE_TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view v0.0.1 >/dev/null 2>&1; then
-            echo 'v0.0.1 already exists; refusing to overwrite tester downloads.' >&2
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "$RELEASE_TAG already exists; refusing to overwrite tester downloads." >&2
             exit 1
           fi
-          gh release create v0.0.1 --verify-tag --draft --prerelease --title 'Tsukimi 0.0.1 Preview' --notes-file .github/release-notes/0.0.1-preview.md
-          gh release upload v0.0.1 candidate/*
-          gh release edit v0.0.1 --draft=false --prerelease --latest=false
+          version=${RELEASE_TAG#v}
+          gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --title "Tsukimi $version Preview" --notes-file ".github/release-notes/$version-preview.md"
+          gh release upload "$RELEASE_TAG" candidate/*
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false

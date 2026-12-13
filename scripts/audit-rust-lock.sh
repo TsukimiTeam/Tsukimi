@@ -3,7 +3,15 @@ set -euo pipefail
 
 lock=$1
 report=$2
-if [[ ${GITHUB_REF:-} != refs/tags/v0.0.1 ]]; then
+ref=${GITHUB_REF:-}
+channel=stable
+if [[ $ref == refs/tags/v* ]]; then
+  version=$(node scripts/release.mjs version)
+  if [[ $ref == "refs/tags/v$version" ]]; then
+    channel=$(node scripts/release.mjs channel)
+  fi
+fi
+if [[ $channel != preview ]]; then
   cargo audit --file "$lock" --json > "$report"
   exit
 fi
@@ -23,5 +31,5 @@ const [entry] = entries;
 if (entry.advisory.id !== 'RUSTSEC-2026-0620' || entry.package.name !== 'curve25519-dalek' || entry.package.version !== '4.1.3') {
   process.exit(1);
 }
-console.log('0.0.1 preview only: the full report retains RUSTSEC-2026-0620. The production script uses Rust stable and the serial backend, which the advisory lists as unaffected.');
+console.log('Tester preview only: the full report retains RUSTSEC-2026-0620. The build uses Rust stable and the serial backend, which the advisory lists as unaffected.');
 JS

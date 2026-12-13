@@ -436,8 +436,8 @@ fn menu_action(application: &AppHandle, action: &str) {
                     Ok(true)
                 )
             {
-                let _ =
-                    window.set_title("Tsukimi · 已连接本地守护进程 · Windows notification requested");
+                let _ = window
+                    .set_title("Tsukimi · 已连接本地守护进程 · Windows notification requested");
             }
         }
         #[cfg(windows)]

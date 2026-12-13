@@ -24,9 +24,11 @@ try {
     Assert-CleanSource
     $version = & node scripts/release.mjs version
     if ($LASTEXITCODE -ne 0) { throw 'Versions do not match.' }
-    $preview = $version -eq '0.0.1'
+    $channel = & node scripts/release.mjs channel
+    if ($LASTEXITCODE -ne 0) { throw 'Could not determine the release channel.' }
+    $preview = $channel -eq 'preview'
     if ($preview -and ($env:TSUKIMI_DESKTOP_UPDATE_FEED -or $env:TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY)) {
-        throw '0.0.1 preview must build without update trust configuration.'
+        throw 'Tester previews must build without update trust configuration.'
     }
     $null = New-Item -ItemType Directory -Path $output
     $publish = Join-Path $output 'publish'

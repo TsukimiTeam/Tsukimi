@@ -18,8 +18,10 @@ NOTICE_FILES = ("NOTICE.txt", "THIRD-PARTY-LICENSES.txt")
 LIMIT = 128 * 1024 * 1024
 FORMAT = "tsukimi.windows.portable-test.v1"
 RELEASE_FORMAT = "tsukimi.windows.portable.v1"
-PROJECT_LICENSE = Path(__file__).resolve().parents[3] / "LICENSE"
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_LICENSE = PROJECT_ROOT / "LICENSE"
 VERSION = tomllib.loads((Path(__file__).parents[1] / "Cargo.toml").read_text("utf8"))["package"]["version"]
+TESTER_PREVIEWS = json.loads((PROJECT_ROOT / "distribution/tester-previews.json").read_text("utf8"))
 README = """Tsukimi（月见） Windows x64 本机测试包 / Local smoke package
 
 未签名，非发布产物。当前用户运行，要求 Windows 已有 WebView2 Runtime。
@@ -47,9 +49,9 @@ Source and build instructions: https://github.com/TsukimiTeam/Tsukim
 Tsukimi is licensed GPL-3.0-only; see LICENSE and the third-party notices.
 """
 
-if VERSION == "0.0.1":
-    RELEASE_README += """
-0.0.1 未签名测试预览：请先安装微软 Visual C++ Redistributable x64。
+if VERSION in TESTER_PREVIEWS:
+    RELEASE_README += f"""
+{VERSION} 未签名测试预览，请先安装微软 Visual C++ Redistributable x64。
 Use a separate test data directory. The preview needs Microsoft's x64 Visual C++ Redistributable:
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 """

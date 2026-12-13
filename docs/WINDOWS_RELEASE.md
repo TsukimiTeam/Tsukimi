@@ -1,12 +1,12 @@
 # Windows x64 发行流程
 
-本流程已接入仓库，但当前产品仍未满足完整稳定版首发条件。用户已要求先发布 `0.0.1` 给小范围测试者；该版本使用独立 GitHub prerelease 工作流，明确标为未签名预览。当前本地仓库仍无提交和 remote，未发布 Release。当前功能与本地验证见 [实施记录](internal/windows-first-release.md)，所有产品缺口继续由 [PRD](PRD.md) 追踪。
+当前产品仍未满足完整稳定版首发条件。Windows x64 测试预览通过独立的 GitHub prerelease 工作流提供给有仓库访问权限的测试者。当前功能与本地验证见 [实施记录](internal/windows-first-release.md)，产品缺口见 [PRD](PRD.md)。
 
-## 0.0.1 测试预览
+## Windows 测试预览
 
-`v0.0.1` 只触发预览流程；正式版流程排除该标签。它在私有程序仓库的 `main` 有首个提交后运行，排除本机证据和日志，验证版本、原生 Windows 回归、制品与源码摘要，上传全部附件后将 Release 标记为 prerelease。下载权限与仓库一致。它不使用正式更新渠道或签名密钥。
+`v0.0.1` 和 `v0.0.2` 只走预览流程。新增预览版本时，同步更新[预览版本清单](../distribution/tester-previews.json)、两个标签工作流和对应版本的 Release 文案。预览流程验证版本、原生 Windows 回归、制品与源码摘要，上传全部附件后以 prerelease 发布。预览关闭自动更新，下载权限与仓库一致。
 
-测试版链接微软系统提供的 Visual C++ Runtime，不分发 VC Redistributable 程序或 DLL。测试者需要先安装 [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)。便携版需要已有 WebView2；安装版按需下载微软的 WebView2 Bootstrapper。测试说明见 [Release 文案](../.github/release-notes/0.0.1-preview.md)。
+测试版链接微软系统提供的 Visual C++ Runtime。测试者需要先安装 Visual C++ Redistributable x64。便携版需要已有 WebView2，安装版按需下载微软的 WebView2 Bootstrapper。 [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) · [0.0.2 测试说明](../.github/release-notes/0.0.2-preview.md)
 
 Rust 审计保留原始报告。唯一允许的预览例外为 `curve25519-dalek 4.1.3` 的 `RUSTSEC-2026-0620`，因为实际包由稳定版 Rust 强制构建不受影响的 `serial` 后端；别的公告、审计错误及正式版依旧按原有门禁处理。
 
@@ -19,7 +19,7 @@ Rust 审计保留原始报告。唯一允许的预览例外为 `curve25519-dalek
 
 ## 一次性仓库配置
 
-1. 将审阅过的源代码提交到主仓库的 `main` 或 `master`。版本必须同时匹配根 `package.json`、根 `Cargo.toml`、Desktop Cargo/Tauri 配置和前端 package。当前本地仓库无 HEAD，候选脚本会拒绝将这种工作树标成发行候选。
+1. 将审阅过的源代码提交到主仓库的 `main` 或 `master`。版本必须同时匹配根 `package.json`、根 `Cargo.toml`、Desktop Cargo/Tauri 配置和前端 package。
 2. 设置仓库 Variables：
    - `TSUKIMI_DESKTOP_UPDATE_FEED` = `https://tsukimiteam.github.io/Tsukim/updates/`
    - `TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY` = 更新 Ed25519 公钥的原始 32 字节小写 hex，不是 PEM。
@@ -87,4 +87,4 @@ node scripts/release.mjs verify candidate <候选的完整提交>
 
 ## 当前阻塞
 
-当前尚无真实 Actions 成功记录、完整 Windows 10/11 干净机验收或生产更新渠道；全部账号适配、安全执行后端、IANA/DST、加密备份等也未完整实现。依赖公告和再发行材料仍须解决。详情以 [发行就绪性](RELEASE_READINESS.md) 为准；本流程不会把未完成产品变成正式发行版。
+`v0.0.1` 已通过 Actions 发布为测试预览。稳定版仍需完整的 Windows 10/11 干净机验收、生产更新渠道、依赖审计和再发行材料。账号适配、安全执行后端、IANA/DST 和加密备份也有缺口。 [发行就绪性](RELEASE_READINESS.md)

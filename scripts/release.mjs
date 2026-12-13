@@ -11,7 +11,6 @@ const domain = Buffer.from("tsukimi:release-acceptance:v1\0");
 const shaPattern = /^[a-f0-9]{64}$/;
 const commitPattern = /^[a-f0-9]{40}$/;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const testerPreview = "0.0.1";
 const filenamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,150}$/;
 
 export const requiredChecks = [
@@ -27,9 +26,11 @@ export const requiredChecks = [
 async function json(file) { return JSON.parse(await fs.readFile(file, "utf8")); }
 async function writeJson(file, value) { await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" }); }
 
+const testerPreviews = await json(path.join(root, "distribution/tester-previews.json"));
+
 export async function releaseVersion() {
   const pkg = await json(path.join(root, "package.json"));
-  assert.match(pkg.version, versionPattern, "Stable releases require a plain X.Y.Z version");
+  assert.match(pkg.version, versionPattern, "Release packages require a plain X.Y.Z version");
   for (const name of ["Cargo.toml", "apps/desktop/Cargo.toml"]) {
     const source = await fs.readFile(path.join(root, name), "utf8");
     assert.equal(/^version\s*=\s*"([^"]+)"/m.exec(source)?.[1], pkg.version, `Version mismatch: ${name}`);
@@ -181,13 +182,14 @@ async function main() {
     return;
   }
   if (command === "version") { console.log(await releaseVersion()); return; }
+  if (command === "channel") { console.log(testerPreviews.includes(await releaseVersion()) ? "preview" : "stable"); return; }
   if (command === "init-acceptance") { await initializeAcceptance(directory, commit); return; }
   if (command === "collect") { await collectCandidate(directory, commit); return; }
   if (command === "download") { await downloadCandidate(directory, commit); return; }
   if (command === "verify-preview") {
     const version = await releaseVersion();
-    assert.equal(version, testerPreview);
-    assert.equal(process.env.GITHUB_REF_NAME, `v${testerPreview}`);
+    assert.ok(testerPreviews.includes(version), "Version must be an approved tester preview");
+    assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, "Tag does not match package versions");
     const { candidate } = await verifyCandidate(directory, version, commit);
     assert.equal(candidate.updateFeed, null, "Tester preview must not contain an update feed");
     assert.equal(candidate.updatePublicKey, null, "Tester preview must not contain an update key");
@@ -196,7 +198,7 @@ async function main() {
   }
   if (command === "verify") {
     const version = await releaseVersion();
-    assert.notEqual(version, testerPreview, "0.0.1 uses the separate prerelease workflow");
+    assert.ok(!testerPreviews.includes(version), "Tester previews use the separate prerelease workflow");
     assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, "Tag does not match package versions");
     await verifyAcceptance(directory, process.env.RELEASE_EVIDENCE_DIRECTORY, version, commit, process.env.RELEASE_ACCEPTANCE_PUBLIC_KEY);
     console.log(`Verified ${version}: source, assets, checksums and independently signed acceptance`);
@@ -210,7 +212,7 @@ async function main() {
     await fs.writeFile(path.join(directory, "acceptance.sig"), `${signature.toString("hex")}\n`, { flag: "wx" });
     return;
   }
-  throw new Error("Usage: release.mjs version | collect/download/verify/verify-preview DIRECTORY COMMIT | init-acceptance CANDIDATE_DIRECTORY EVIDENCE_DIRECTORY | sign-acceptance EVIDENCE_DIRECTORY PRIVATE_KEY_FILE | download-latest DIRECTORY");
+  throw new Error("Usage: release.mjs version/channel | collect/download/verify/verify-preview DIRECTORY COMMIT | init-acceptance CANDIDATE_DIRECTORY EVIDENCE_DIRECTORY | sign-acceptance EVIDENCE_DIRECTORY PRIVATE_KEY_FILE | download-latest DIRECTORY");
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
