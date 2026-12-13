@@ -63,6 +63,30 @@ impl Fault {
             "retryable":matches!(self.0, 429 | 503),"suggestedActions":[],"requestId":id}),
         }
     }
+
+    fn core_response(error: tsukimi_core::CoreError, id: &str) -> LocalResponse {
+        let expose_kind = matches!(error.code.as_str(), "RUNTIME_IO" | "NETWORK_ERROR");
+        let mut response = Self(error.status, error.code, error.message).response(id);
+        if expose_kind && let Some(kind) = error.detail["kind"].as_str() {
+            response.body["detail"] = json!({"kind":kind});
+        }
+        response
+    }
+}
+
+#[test]
+fn runtime_fault_response_preserves_only_the_error_kind() {
+    let mut error = tsukimi_core::CoreError::new("RUNTIME_IO", "Runtime operation failed", 422);
+    error.detail = json!({"kind":"NotFound","osCode":2,"path":"private"});
+    let response = Fault::core_response(error, "runtime-error-test");
+    assert_eq!(response.status, 422);
+    assert_eq!(response.body["code"], "RUNTIME_IO");
+    assert_eq!(response.body["detail"], json!({"kind":"NotFound"}));
+    assert_eq!(response.body["requestId"], "runtime-error-test");
+
+    let mut error = tsukimi_core::CoreError::invalid("Invalid request");
+    error.detail = json!({"kind":"private"});
+    assert!(Fault::core_response(error, "invalid-request-test").body["detail"].is_null());
 }
 
 struct Options {
@@ -745,7 +769,7 @@ impl Service {
                         "A bounded Idempotency-Key is required.",
                     ));
                 }
-                let result = tsukimi_core::with_request_id(
+                let result = match tsukimi_core::with_request_id(
                     id,
                     self.engine.call(
                         method,
@@ -757,7 +781,10 @@ impl Service {
                     ),
                 )
                 .await
-                .map_err(|error| Fault(error.status, error.code, error.message))?;
+                {
+                    Ok(result) => result,
+                    Err(error) => return Ok(Fault::core_response(error, id)),
+                };
                 #[cfg(feature = "headless")]
                 if write {
                     let _ = self.live.send(web::Live::Mutation);

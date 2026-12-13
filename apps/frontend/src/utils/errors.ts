@@ -22,11 +22,65 @@ export interface PresentedError {
 type TranslateFn = (key: string, named?: Record<string, unknown>) => string;
 type ExistsFn = (key: string) => boolean;
 
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function translatedCode(code: string, t: TranslateFn, te: ExistsFn): string | null {
+  const key = `errorCodes.${code}`;
+  return te(key) ? t(key) : null;
+}
+
+function translatedCause(code: string, detail: unknown, t: TranslateFn, te: ExistsFn): string | null {
+  const fields = asRecord(detail);
+  const kind = fields?.kind;
+  if (typeof kind !== "string") return null;
+
+  let key: string;
+  if (code === "NETWORK_ERROR") {
+    key = `errorDetails.network.${kind}`;
+  } else if (code === "RUNTIME_IO") {
+    const reason = kind === "NotFound" && fields?.operation === "open_archive" ? "archiveNotFound" : kind;
+    key = `errorDetails.runtime.${reason}`;
+  } else {
+    return null;
+  }
+  return te(key) ? t(key) : null;
+}
+
+function translatedDetail(code: string, detail: unknown, t: TranslateFn, te: ExistsFn): string | null {
+  if (code !== "MARKET_SYNC_INCOMPLETE") return translatedCause(code, detail, t, te);
+
+  const failures = asRecord(asRecord(detail)?.failures);
+  const summary = translatedCode(code, t, te);
+  if (!failures || !summary) return null;
+
+  const reasons = new Set<string>();
+  for (const entry of Object.values(failures)) {
+    const failure = asRecord(entry);
+    if (typeof failure?.code !== "string") continue;
+    const reason = translatedCause(failure.code, failure.detail, t, te) ?? translatedCode(failure.code, t, te);
+    if (reason && reason !== summary) reasons.add(reason);
+  }
+  return reasons.size ? [summary, ...reasons].join(" ") : null;
+}
+
+export function localizedErrorText(
+  code: string,
+  detail: unknown,
+  t: TranslateFn,
+  te: ExistsFn,
+): string | null {
+  return translatedDetail(code, detail, t, te) ?? translatedCode(code, t, te);
+}
+
 export function describeError(error: unknown, t: TranslateFn, te: ExistsFn): PresentedError {
   if (error instanceof ApiError) {
     const code = error.body.code || "API_ERROR";
-    const key = `errorCodes.${code}`;
-    const localized = te(key) ? t(key) : null;
+    const detailed = translatedDetail(code, error.body.detail, t, te);
+    const localized = detailed ?? translatedCode(code, t, te);
     const needsAuth = error.status === 401 || code === "unauthenticated" || code === "csrf_denied";
     const needsResync =
       code === "RESYNC_REQUIRED" ||
@@ -36,16 +90,14 @@ export function describeError(error: unknown, t: TranslateFn, te: ExistsFn): Pre
       code === "FILE_CONFLICT" ||
       code === "GUOBA_CONFLICT" ||
       code === "REMOTE_ACCOUNT_CHANGED";
+    const showResponseMessage = !detailed &&
+      code !== "BRIDGE_FRAMEWORK_UNSUPPORTED" && code !== "BRIDGE_NODE_UNSUPPORTED";
 
     return {
       code,
       title: localized ?? t("errors.apiFailedTitle", { status: error.status }),
-      description: localized && (code === "BRIDGE_FRAMEWORK_UNSUPPORTED" || code === "BRIDGE_NODE_UNSUPPORTED")
-        ? ""
-        : localized
-        ? error.body.message && error.body.message !== localized
-          ? error.body.message
-          : ""
+      description: localized
+        ? showResponseMessage && error.body.message !== localized ? error.body.message || "" : ""
         : error.body.message || t("errors.fallbackDescription"),
       status: error.status,
       requestId: error.body.requestId || null,
@@ -125,9 +177,8 @@ export function describeError(error: unknown, t: TranslateFn, te: ExistsFn): Pre
   }
 
   if (error && typeof error === "object" && "code" in error && "message" in error) {
-    const taskErr = error as { code: string; message: string; retryable?: boolean };
-    const key = `errorCodes.${taskErr.code}`;
-    const localized = te(key) ? t(key) : null;
+    const taskErr = error as { code: string; message: string; detail?: unknown; retryable?: boolean };
+    const localized = localizedErrorText(taskErr.code, taskErr.detail, t, te);
     return {
       code: taskErr.code,
       title: localized ?? t("errors.taskFailedTitle"),
@@ -160,6 +211,7 @@ export function formatSanitizedDiagnostic(info: PresentedError): string {
   return JSON.stringify(
     {
       code: info.code,
+      message: info.title,
       status: info.status,
       requestId: info.requestId,
       retryable: info.retryable,

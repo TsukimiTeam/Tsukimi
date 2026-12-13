@@ -1,5 +1,13 @@
 # Phase 10 增强版验收（未完成）
 
+## Windows 运行环境安装与故障提示（2026-12-14）
+
+- 在 Windows 11 x64 虚拟机核对 0.0.3 安装器的 SHA-256 与发行包一致。Node.js 归档下载并校验了 36,358,527 字节，随后出现 `RUNTIME_IO`、`NotFound`、Windows 错误码 2。缓存中的归档 SHA-256 正确，实际文件名在 `.blob` 后多了四个 UTF-16 代码单元。
+- 下载提交复用现有的 Windows 路径编码，将 UTF-16 终止符纳入重命名缓冲区。文件名长度字段使用路径本身的字节数。回归测试覆盖四种缓冲区对齐情况，验证缓存归档可以按精确文件名打开。[Win32 重命名结构](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info)
+- 在同一虚拟机的独立数据目录，从「新建实例」成功在线下载并安装 Node.js 24.14.1。Git 下载较慢，取消该次剩余下载后，用官方归档复测完整批次。测试版从四份完整的部分下载缓存重新校验并提交，四个缓存文件名正确，Node.js 24.14.1、MinGit 2.56.1.windows.2、pnpm 10.32.1 和 Redis 8.12.1 均通过可用性检查。
+- 在虚拟机 WebView2 中查看了中英文向导和任务提示。用缺失的离线归档复现 `RUNTIME_IO`，任务提示「找不到要读取的安装包」。社区索引请求出现连接失败时，界面提示「无法连接到下载源」。维护者索引初次返回 HTTP 404，复测同步成功并读取到两条记录。
+- `cargo +stable test --locked -p tsukimi-service -p tsukimi-network -p tsukimi-runtime --all-features` 通过 61 项，3 个需额外原生环境的测试按配置跳过。对应 Clippy 全目标全特性检查、格式检查、`pnpm lint`、`pnpm typecheck` 和 `pnpm test` 通过。前端 65 项，Node 93 项，另有 1 项独立服务用例按配置跳过。验证构建为本地专用，试验包 SHA-256 为 `1143ef14fbb4a237c27ea2013394331b4ebfd2be6f3bfb24a4245b5a395cf393`。
+
 ## Windows 安装版默认启动（2026-12-13）
 
 纳入默认安装目录、首次打开、后台复用和启动错误可见性的原生回归。实测平台及结果见[启动故障记录](../internal/windows-desktop-startup.md)。

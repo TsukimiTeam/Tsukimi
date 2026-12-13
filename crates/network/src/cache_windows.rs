@@ -42,7 +42,7 @@ fn check(result: i32) -> io::Result<()> {
     }
 }
 
-fn native_path(path: &Path) -> Vec<u16> {
+pub(super) fn native_path(path: &Path) -> Vec<u16> {
     let (prefix, skip) = match path.components().next() {
         Some(Component::Prefix(prefix)) => match prefix.kind() {
             Prefix::Disk(_) => (r"\\?\", 0),

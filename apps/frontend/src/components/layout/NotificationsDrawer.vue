@@ -58,15 +58,16 @@ function displayMeta(item: ActivityNotice): {
   const taskLabel = matchedTask ? formatTaskKind(matchedTask.kind, t, te) : undefined;
 
   let detailText = item.detail;
-  if (!detailText && matchedTask?.error) {
-    detailText = formatErrorSummary(matchedTask.error.code, matchedTask.error.message, t, te);
-  } else if (
-    matchedTask?.error &&
-    detailText &&
-    !detailText.includes(matchedTask.error.message) &&
-    !detailText.includes(formatErrorSummary(matchedTask.error.code, matchedTask.error.message, t, te))
-  ) {
-    detailText = `${detailText} · ${formatErrorSummary(matchedTask.error.code, matchedTask.error.message, t, te)}`;
+  const error = matchedTask?.error;
+  if (error) {
+    const reason = formatErrorSummary(error.code, error.message, t, te, error.detail);
+    if (!detailText) {
+      detailText = reason;
+    } else if (!detailText.includes(reason)) {
+      detailText = error.message && detailText.includes(error.message)
+        ? detailText.replace(error.message, () => reason)
+        : `${detailText} · ${reason}`;
+    }
   }
 
   return {

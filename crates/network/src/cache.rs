@@ -211,7 +211,7 @@ impl CacheRoot {
     }
 
     pub(crate) fn commit(&self, file: &File, from: &str, to: &str) -> Result<()> {
-        use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+        use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Storage::FileSystem::{
             FILE_RENAME_INFO, FileRenameInfo, SetFileInformationByHandle,
         };
@@ -219,17 +219,20 @@ impl CacheRoot {
         validate_name(from)?;
         validate_name(to)?;
         validate_windows_file(file, false)?;
-        let destination: Vec<u16> = self.path.join(to).as_os_str().encode_wide().collect();
-        let bytes = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + destination.len() * 2;
+        let destination = private_windows::native_path(&self.path.join(to));
+        // FileName is NUL-terminated even though FileNameLength excludes the terminator.
+        let name_bytes = std::mem::size_of_val(&destination[..destination.len() - 1]);
+        let bytes = std::mem::offset_of!(FILE_RENAME_INFO, FileName)
+            + std::mem::size_of_val(destination.as_slice());
         let mut storage = vec![0_u64; bytes.div_ceil(8)];
         let information = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
         unsafe {
             (*information).Anonymous.ReplaceIfExists = false;
             (*information).RootDirectory = std::ptr::null_mut();
-            (*information).FileNameLength = (destination.len() * 2) as u32;
+            (*information).FileNameLength = name_bytes as u32;
             std::ptr::copy_nonoverlapping(
                 destination.as_ptr(),
-                (*information).FileName.as_mut_ptr(),
+                (&raw mut (*information).FileName).cast(),
                 destination.len(),
             );
             if SetFileInformationByHandle(
@@ -437,5 +440,31 @@ fn unix_open_error(error: io::Error) -> NetworkError {
         unsafe_path()
     } else {
         error.into()
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn windows_commit_preserves_the_blob_name_at_each_path_alignment() {
+    use std::io::Write;
+
+    let temporary = tempfile::tempdir().unwrap();
+    let names = crate::CacheNames::new(&"a".repeat(64));
+    // Vary the destination by one UTF-16 code unit so every buffer alignment is exercised.
+    for folder in ["缓存", "缓存a", "缓存ab", "缓存abc"] {
+        let cache = CacheRoot::new(temporary.path().join(folder)).unwrap();
+        let mut output = cache.write(&names.partial).unwrap();
+        output.write_all(b"verified artifact").unwrap();
+        drop(output);
+
+        let staged = cache.staged(&names.partial).unwrap().unwrap();
+        cache.commit(&staged, &names.partial, &names.blob).unwrap();
+        drop(staged);
+
+        assert_eq!(
+            std::fs::read(cache.path.join(&names.blob)).unwrap(),
+            b"verified artifact"
+        );
+        assert!(cache.read(&names.partial).unwrap().is_none());
     }
 }

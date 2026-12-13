@@ -179,7 +179,9 @@ impl RuntimeManager {
         if cancellation.is_cancelled() {
             return Err(RuntimeError::cancelled());
         }
-        let file = self.archive_file(archive_path)?;
+        let file = self
+            .archive_file(archive_path)
+            .map_err(|error| error.with_operation("open_archive"))?;
         let manifest_copy = manifest.clone();
         let worker_cancel = cancellation.clone();
         let worker_progress = progress.clone();

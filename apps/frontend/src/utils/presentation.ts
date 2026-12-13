@@ -1,6 +1,7 @@
 import type { RuntimeManifest, Task } from "@tsukimi/types";
 import type { UnifiedInstanceSummary } from "@/stores/workspace";
 import type { TaskHint } from "@/stores/tasks";
+import { localizedErrorText } from "./errors";
 
 type TranslateFn = (key: string, params?: Record<string, unknown>) => string;
 type ExistsFn = (key: string) => boolean;
@@ -85,7 +86,7 @@ export function parseTaskStage(
     const stepText = `${runtimeMatch[1]}/${runtimeMatch[2]}`;
     const manifestId = runtimeMatch[3] ?? "";
     const rawPhase = (runtimeMatch[4] ?? "working").toLowerCase().replaceAll("-", "_");
-    const phaseKey = `taskStages.${rawPhase}`;
+    const phaseKey = `taskStages.${rawPhase === "complete" ? "download_complete" : rawPhase}`;
     const phaseLabel = te(phaseKey) ? t(phaseKey) : rawPhase;
     const itemLabel = formatManifestLabel(manifestId, catalog, t, te);
     const stepSuffix = runtimeMatch[2] && Number(runtimeMatch[2]) > 1 ? ` (${stepText})` : "";
@@ -217,10 +218,11 @@ export function formatErrorSummary(
   rawMessage: string | null | undefined,
   t: TranslateFn,
   te: ExistsFn,
+  detail?: unknown,
 ): string {
   if (code) {
-    const key = `errorCodes.${code}`;
-    if (te(key)) return t(key);
+    const localized = localizedErrorText(code, detail, t, te);
+    if (localized) return localized;
   }
   if (rawMessage && rawMessage.trim().length > 0) {
     return rawMessage.trim();

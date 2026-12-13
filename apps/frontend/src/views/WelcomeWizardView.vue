@@ -425,8 +425,9 @@ onMounted(() => {
           <!-- Step 1: Strategy & Directories -->
           <section v-else-if="step === 1" class="stack-lg">
             <div class="field">
-              <label class="field-label">{{ t("welcome.strategyTitle") }}</label>
-              <div class="grid-3">
+              <span id="wiz-strategy-title" class="field-label">{{ t("welcome.strategyTitle") }}</span>
+              <p id="wiz-strategy-help" class="field-hint">{{ t("welcome.strategyHelp") }}</p>
+              <div class="grid-3" role="group" aria-labelledby="wiz-strategy-title" aria-describedby="wiz-strategy-help">
                 <button
                   v-for="opt in ([
                     { id: 'hybrid', title: 'welcome.strategyHybrid', desc: 'welcome.strategyHybridDesc' },
@@ -437,6 +438,7 @@ onMounted(() => {
                   type="button"
                   class="choice-card"
                   :class="{ active: installStrategy === opt.id }"
+                  :aria-pressed="installStrategy === opt.id"
                   @click="installStrategy = opt.id"
                 >
                   <span class="choice-title">{{ t(opt.title) }}</span>

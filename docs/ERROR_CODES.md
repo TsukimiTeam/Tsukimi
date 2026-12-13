@@ -1,6 +1,6 @@
 # API v1 错误与未知结果
 
-以 [统一 Schema](../schemas/openapi.json) 的 `ApiErrorBody {code,message,detail,retryable,suggestedActions,requestId}` 为准；HTTP 同时返回 `X-Request-Id`。展示本地化提示和可复制的 ID，不渲染原始异常、敏感路径或请求正文。`detail` 不是稳定的 UI 分支。
+`ApiErrorBody {code,message,detail,retryable,suggestedActions,requestId}` 定义错误响应。HTTP 也返回 `X-Request-Id`。界面展示脱敏的本地化提示和可复制的请求 ID，从 `detail` 读取已知原因用于显示文字。操作权限和重试依据契约字段。 [统一 Schema](../schemas/openapi.json)
 
 | 实际 code / 类型 | 前端操作 |
 | --- | --- |
@@ -17,6 +17,7 @@
 | `IDEMPOTENCY_CONFLICT`, `REMOTE_ACCOUNT_KEY_USED` | 不同内容不能沿用旧键；账号键一次性，先读回。未知写入不改键补发。 |
 | `SESSION_NOT_ACTIVE`, `OWNER_RECONCILIATION_REQUIRED`, `OWNER_INTERRUPTED` | 重读实例/任务，unknown 保留租约，不用 PID 判断所有权。 |
 | `UNSAFE_PATH`, `INSUFFICIENT_SPACE`, `BRIDGE_NOT_AVAILABLE` | 选择可验证路径/空间/组合，不绕过校验或删除用户数据。 |
+| `RUNTIME_IO`, `NETWORK_ERROR`, `MARKET_SYNC_INCOMPLETE` | 对照本机文件系统、下载请求或逐类索引的已知失败原因，显示文件缺失、权限、连接失败、超时、HTTP 404 等具体提示。原因缺失或未知时保留错误码和通用提示。 |
 | `NATIVE_ADDON_UNSUPPORTED`, `NATIVE_ADDON_PACKAGE_CHANGED`, `PLAN_CHANGED` | 重取计划；只在匹配的 Windows x64 固定 Miao 依赖中准备补件，不能覆盖实际项目来消除差异。 |
 | `PROVIDER_TIMEOUT`, `FRAMEWORK_START_NOT_VERIFIED` | 分别检查固定健康命令与受审框架启动条件，不把运行时探测、依赖安装或进程创建显示为账号在线。 |
 | `GUOBA_OFFLINE`, `GUOBA_UNSUPPORTED`, `GUOBA_SOURCE_CHANGED`, `GUOBA_UNAUTHORIZED` | 禁用动态提交，等待匹配 fresh session、重新审查 grant 或走离线入口。 |

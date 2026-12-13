@@ -107,7 +107,7 @@ const taskCtx = computed(() =>
 
 const errorMessage = computed(() =>
   props.task.error
-    ? formatErrorSummary(props.task.error.code, props.task.error.message, t, te)
+    ? formatErrorSummary(props.task.error.code, props.task.error.message, t, te, props.task.error.detail)
     : null,
 );
 

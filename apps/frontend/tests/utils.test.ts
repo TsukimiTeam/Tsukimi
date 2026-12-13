@@ -26,6 +26,9 @@ import {
 import { decodeHexSafe, utf8ToHex } from "@/utils/hex";
 import { computeLineDiff } from "@/utils/diff";
 import { describeError, formatSanitizedDiagnostic } from "@/utils/errors";
+import { formatErrorSummary } from "@/utils/presentation";
+import { i18n } from "@/i18n";
+import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
 
 const t = (key: string) => key;
@@ -154,6 +157,54 @@ describe("Structured error presentation", () => {
   });
 
   it("keeps zh-CN and en dictionaries aligned for errorCodes", () => {
-    expect(Object.keys(zhCN.errorCodes).length).toBeGreaterThan(35);
+    expect(Object.keys(zhCN.errorCodes).sort()).toEqual(Object.keys(en.errorCodes).sort());
+    expect(Object.keys(zhCN.errorDetails.network).sort()).toEqual(Object.keys(en.errorDetails.network).sort());
+    expect(Object.keys(zhCN.errorDetails.runtime).sort()).toEqual(Object.keys(en.errorDetails.runtime).sort());
+  });
+
+  it("describes an existing missing-file task and a new missing-archive task", () => {
+    const tZh = (key: string) => i18n.global.t(key, {}, { locale: "zh-CN" });
+    const teZh = (key: string) => i18n.global.te(key, "zh-CN");
+    const error = {
+      code: "RUNTIME_IO",
+      message: "Runtime filesystem or process operation failed",
+      detail: { kind: "NotFound", osCode: 2, path: "private-path" },
+    };
+    expect(formatErrorSummary(error.code, error.message, tZh, teZh, error.detail))
+      .toBe("找不到运行环境所需的文件或目录。");
+
+    const info = describeError({
+      ...error, detail: { ...error.detail, operation: "open_archive" },
+    }, tZh, teZh);
+    expect(info.title).toBe("找不到要读取的安装包。");
+    expect(formatSanitizedDiagnostic(info)).toContain(info.title);
+    expect(formatSanitizedDiagnostic(info)).not.toContain("private-path");
+  });
+
+  it("shows a download timeout in API errors and an upstream 404 in market tasks", () => {
+    const tEn = (key: string) => i18n.global.t(key, {}, { locale: "en" });
+    const teEn = (key: string) => i18n.global.te(key, "en");
+    const apiError = new ApiError(502, {
+      code: "NETWORK_ERROR",
+      message: "The source request failed",
+      detail: { kind: "timeout" },
+      retryable: true,
+      suggestedActions: [],
+      requestId: "req-timeout",
+    });
+    const timeout = describeError(apiError, tEn, teEn);
+    expect(timeout.title).toBe(en.errorDetails.network.timeout);
+    expect(timeout.description).toBe("");
+
+    const detail = {
+      failures: {
+        "registry.json": { code: "NETWORK_ERROR", detail: { kind: "notFound", url: "private-url" } },
+      },
+    };
+    const marketError = formatErrorSummary("MARKET_SYNC_INCOMPLETE", "Sync failed", tEn, teEn, detail);
+    expect(marketError).toBe(`${en.errorCodes.MARKET_SYNC_INCOMPLETE} ${en.errorDetails.network.notFound}`);
+    expect(marketError).not.toContain("private-url");
+    expect(formatErrorSummary("NETWORK_ERROR", "Unknown failure", tEn, teEn, { kind: "futureKind" }))
+      .toBe(en.errorCodes.NETWORK_ERROR);
   });
 });

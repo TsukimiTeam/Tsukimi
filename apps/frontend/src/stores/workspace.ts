@@ -92,7 +92,8 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       parts.push(hint.targetLabel);
     }
     if (matchedTask?.error) {
-      parts.push(formatErrorSummary(matchedTask.error.code, matchedTask.error.message, tGlobal, teGlobal));
+      const error = matchedTask.error;
+      parts.push(formatErrorSummary(error.code, error.message, tGlobal, teGlobal, error.detail));
     } else if (evt.payload) {
       const code = typeof evt.payload.code === "string" ? evt.payload.code : undefined;
       const msg = typeof evt.payload.message === "string"
@@ -101,7 +102,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
           ? evt.payload.reason
           : undefined;
       if (code || msg) {
-        parts.push(formatErrorSummary(code, msg, tGlobal, teGlobal));
+        parts.push(formatErrorSummary(code, msg, tGlobal, teGlobal, evt.payload.detail));
       }
     }
     return parts.length > 0 ? parts.join(" · ") : undefined;

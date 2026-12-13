@@ -972,7 +972,7 @@ onMounted(() => {
 
       <div class="grid-2">
         <CapabilityGate capability="runtime.fonts" :title="t('environment.providerFonts')" />
-        <CapabilityGate capability="runtime.systemInstall" :title="t('welcome.strategySystem')" />
+        <CapabilityGate capability="runtime.systemInstall" :title="t('environment.systemInstall')" />
         <CapabilityGate capability="runtime.customRoot" :title="t('welcome.runtimeRootLabel')" />
         <CapabilityGate capability="runtime.unixManaged" :title="t('environment.providerValkey')" />
       </div>
