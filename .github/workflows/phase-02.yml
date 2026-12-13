@@ -35,7 +35,7 @@ jobs:
       - run: cargo test --locked -p tsukimi-runtime real_windows_archives_install_health_offline_and_rollback -- --ignored --nocapture
       - run: cargo build --locked --workspace
       - run: python -B -X utf8 tests/phase02/e2e.py --cache "$env:TSUKIMI_RUNTIME_ARCHIVES" --sdk-script tests/phase02/sdk-live.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.prepare-evidence.outcome == 'success'
         with:
           name: windows-runtime-browser-evidence

@@ -42,13 +42,13 @@ jobs:
           TSUKIMI_DESKTOP_UPDATE_FEED: ''
           TSUKIMI_DESKTOP_UPDATE_PUBLIC_KEY: ''
         run: ./scripts/build_candidate.ps1
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         with:
           name: tsukimi-${{ github.ref_name }}-windows-x64-preview
           path: target/release-candidate/publish/
           if-no-files-found: error
           retention-days: 90
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tsukimi-${{ github.ref_name }}-build-evidence

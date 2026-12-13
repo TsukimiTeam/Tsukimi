@@ -157,7 +157,7 @@ jobs:
           '@ | python -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "directory=$env:TSUKIMI_PORTABLE_STAGE" >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         with:
           name: tsukimi-windows-x64-portable-unsigned-test-only
           path: ${{ steps.portable.outputs.directory }}
@@ -193,7 +193,7 @@ jobs:
           "$observed  $($installer.Name)" | Set-Content -LiteralPath "$($installer.FullName).sha256" -Encoding utf8NoBOM
           $record | Set-Content -LiteralPath (Join-Path $installer.DirectoryName 'inventory.json') -Encoding utf8NoBOM
           "directory=$($installer.DirectoryName)" >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         if: inputs.bundle_nsis
         with:
           name: tsukimi-windows-x64-nsis-unsigned-test-only

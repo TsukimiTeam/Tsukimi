@@ -36,7 +36,7 @@ jobs:
           RELEASE_ACCEPTANCE_PUBLIC_KEY: ${{ vars.RELEASE_ACCEPTANCE_PUBLIC_KEY }}
           RELEASE_EVIDENCE_DIRECTORY: acceptance-evidence/${{ github.ref_name }}
         run: node scripts/release.mjs verify candidate "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         with:
           name: accepted-release
           path: candidate/
