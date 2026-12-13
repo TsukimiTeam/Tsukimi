@@ -72,7 +72,7 @@ jobs:
       - uses: actions/setup-node@v4.4.0
         with:
           node-version-file: .node-version
-      - uses: actions/download-artifact@v4.3.0
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: tsukimi-${{ github.ref_name }}-windows-x64-preview
           path: candidate
