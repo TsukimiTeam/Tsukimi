@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.22.1"
+base64 = "0.23.1"
 flate2 = "1.1"
 fs2 = "0.4.3"
 getrandom.workspace = true
