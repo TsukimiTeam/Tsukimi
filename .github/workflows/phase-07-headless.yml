@@ -55,7 +55,7 @@ jobs:
           cargo tree --locked --target "$BUILD_TARGET" -p tsukimi-server --no-default-features --features headless -e normal --prefix none --format '{p}|{l}|{r}' | LC_ALL=C sort -u > "$destination/cargo-declared-licenses.txt"
           cd "$destination"
           sha256sum -c -- *.sha256
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7
         with:
           name: tsukimi-server-${{ matrix.target }}-unsigned-test-only
           path: ${{ runner.temp }}/${{ matrix.target }}-unsigned
