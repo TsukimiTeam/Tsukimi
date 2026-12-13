@@ -91,3 +91,5 @@ jobs:
       - run: cargo build --locked --manifest-path apps/desktop/Cargo.toml --features dev-probes
       - name: Native WebView and desktop lifecycle smoke
         run: python -B -X utf8 apps/desktop/tests/smoke.py apps/desktop/target/debug/tsukimi-desktop.exe target/debug/tsukimi-daemon.exe target/debug/tsukimi.exe
+      - name: Default Windows install layout and startup error
+        run: python -B -X utf8 apps/desktop/tests/installed-startup.py apps/desktop/target/debug/tsukimi-desktop.exe target/debug/tsukimi-daemon.exe

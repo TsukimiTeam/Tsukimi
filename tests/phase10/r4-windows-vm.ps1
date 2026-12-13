@@ -168,8 +168,10 @@ if ($Mode -eq 'Portable') {
 }
 
 if (!$installFile) { throw 'Provide the reviewed NSIS candidate and digest' }
-$data = Join-Path $env:LOCALAPPDATA 'Tsukimi'
-if (Test-Path -LiteralPath $data) { throw 'Existing Tsukimi data forbids an installer acceptance run' }
+$data = Join-Path $env:LOCALAPPDATA 'TsukimiData'
+if ((Test-Path -LiteralPath $data) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsukimi'))) {
+    throw 'Existing Tsukimi installation or data forbids an installer acceptance run'
+}
 foreach ($registry in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
     if (Get-ChildItem -LiteralPath $registry -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty -LiteralPath $_.PSPath -Name DisplayName -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DisplayName -ErrorAction SilentlyContinue) -like 'Tsukimi*' }) {
         throw 'An existing Tsukimi installation forbids this trial'

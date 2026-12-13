@@ -9,8 +9,10 @@ function Invoke-Nsis([string]$Image, [string]$Arguments) {
 }
 
 function Test-Installer([string]$Image, [string]$Trial, [string]$Version) {
-    $data=Join-Path $env:LOCALAPPDATA 'Tsukimi'
-    if (Test-Path -LiteralPath $data) { throw 'PREEXISTING_USER_DATA' }
+    $data=Join-Path $env:LOCALAPPDATA 'TsukimiData'
+    if ((Test-Path -LiteralPath $data) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsukimi'))) {
+        throw 'PREEXISTING_USER_DATA_OR_INSTALLATION'
+    }
     foreach ($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
         foreach ($entry in @(Get-ChildItem -LiteralPath $key -ErrorAction SilentlyContinue)) {
             $record=Get-ItemProperty -LiteralPath $entry.PSPath
@@ -20,7 +22,7 @@ function Test-Installer([string]$Image, [string]$Trial, [string]$Version) {
     $directory=Join-Path $Trial 'Installed Application'
     Invoke-Nsis $Image "/S /D=$directory"
     foreach ($name in @('tsukimi-desktop.exe','tsukimi-daemon.exe','NOTICE.txt','THIRD-PARTY-LICENSES.txt')) { $null=Assert-NormalPath (Join-Path $directory $name) }
-    $first=Test-Owner $directory $data $Version $true
+    $first=Test-Owner $directory $data $Version $true -UseDefaultRoot
     $markers=@()
     foreach ($name in @('instances','databases','backups','runtimes')) {
         $folder=Join-Path $data ($name+'\r5-retention-fixture')
@@ -37,7 +39,7 @@ function Test-Installer([string]$Image, [string]$Trial, [string]$Version) {
     if (Test-Path -LiteralPath (Join-Path $directory 'tsukimi-desktop.exe')) { throw 'UNINSTALL_FILES_REMAIN' }
     foreach ($marker in $markers) { if ((Get-FileHash -LiteralPath $marker.path).Hash -ne $marker.sha256) { throw 'UNINSTALL_DATA_CHANGED' } }
     Invoke-Nsis $Image "/S /D=$directory"
-    $second=Test-Owner $directory $data $Version $false
+    $second=Test-Owner $directory $data $Version $false -UseDefaultRoot
     Add-Result 'I-nsis-retention' 'PASS' 'Uninstall/reinstall retains SQLite preferences and fixture files' $second
     Add-Result 'I-real-instance-retention' 'NOT_TESTED' 'Running framework/Redis/plugin data survives uninstall' 'Markers are not real framework instances'
     Add-Result 'I-upgrade' 'NOT_TESTED' 'Two distinct real versions, signed desktop update and rollback' 'Same-version reinstall is not an upgrade'

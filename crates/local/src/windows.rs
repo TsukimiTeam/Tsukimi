@@ -180,9 +180,49 @@ pub(crate) fn is_link(metadata: &Metadata) -> bool {
 }
 
 pub(crate) fn default_root() -> io::Result<PathBuf> {
-    env::var_os("LOCALAPPDATA")
-        .map(|value| PathBuf::from(value).join("Tsukimi"))
-        .ok_or_else(|| invalid("LOCALAPPDATA is not available"))
+    let local =
+        env::var_os("LOCALAPPDATA").ok_or_else(|| invalid("LOCALAPPDATA is not available"))?;
+    default_root_in(&super::checked_path(Path::new(&local))?)
+}
+
+fn default_root_in(local: &Path) -> io::Result<PathBuf> {
+    let legacy = local.join("Tsukimi");
+    let data = local.join("TsukimiData");
+    match std::fs::symlink_metadata(&legacy) {
+        Ok(info) if info.is_dir() && !is_link(&info) => {}
+        Ok(_) => return Err(denied("legacy data root must be a regular directory")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(data),
+        Err(error) => return Err(error),
+    }
+    // The NSIS default install directory used the old name. Keep using it
+    // if there is any manager state, so an upgrade cannot silently start empty.
+    for name in ["owner.lock", "state"] {
+        match std::fs::symlink_metadata(legacy.join(name)) {
+            Ok(_) => return Ok(legacy),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(data)
+}
+
+#[cfg(test)]
+#[test]
+fn installed_default_is_separate_and_keeps_existing_manager_state() {
+    let local = tempfile::tempdir().unwrap();
+    let data = local.path().join("TsukimiData");
+    let legacy = local.path().join("Tsukimi");
+    assert_eq!(default_root_in(local.path()).unwrap(), data);
+
+    std::fs::create_dir(&legacy).unwrap();
+    std::fs::write(legacy.join("tsukimi-desktop.exe"), b"installer fixture").unwrap();
+    assert_eq!(default_root_in(local.path()).unwrap(), data);
+
+    std::fs::create_dir(legacy.join("state")).unwrap();
+    assert_eq!(default_root_in(local.path()).unwrap(), legacy);
+    std::fs::remove_dir(legacy.join("state")).unwrap();
+    std::fs::File::create(legacy.join("owner.lock")).unwrap();
+    assert_eq!(default_root_in(local.path()).unwrap(), legacy);
 }
 
 pub(crate) struct SecureRoot {

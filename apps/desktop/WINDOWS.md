@@ -3,6 +3,7 @@
 ## 本机窗口生命周期
 
 - 默认关闭窗口到托盘。“退出界面，保持后台”只退出 GUI；再次启动会通过鉴权 IPC 附着同一 daemon。后台任务所有权不移入 Tauri。
+- 默认安装目录是 `%LOCALAPPDATA%\Tsukimi`，新的默认数据目录是 `%LOCALAPPDATA%\TsukimiData`。此前已初始化的默认数据目录会继续使用。窗口创建前的启动错误通过系统对话框显示，可用 Ctrl+C 复制对话框内容。
 - Windows 同一登录会话、同一用户、同一磁盘数据目录只保留一个 GUI。通过卷序列号与文件 ID 合并大小写路径别名；拒绝重解析目录，持有数据根和 WebView 配置目录句柄。命名互斥体和激活事件的 ACL 只允许当前 SID，已有内核对象检查 owner 和 ACL。第二进程只请求显示原窗口，无命令、路径、账号或 CLI 参数转发。置前受 Windows 前台窗口策略约束。
 - “停止实例与后台并退出”先绑定当前本地 owner generation，再显示原生确认，默认“否”。取消不请求停止；确认后仍须有同一 generation 的最终成功收据才退出 GUI。失败或换代不继续追杀进程。确认仅针对这一数据根，不涉及登记的远程主机。
 - “打开本机数据目录”从原生菜单打开固定的本机数据根，不接受前端的 shell、参数或路径。不是远端文件选择，也不代表通用文件/目录选择已经实现。未增加 renderer shell/fs 权限。
@@ -39,4 +40,4 @@ $staging = Join-Path 'apps/desktop/target' ('nsis-' + [Guid]::NewGuid().ToString
 python -B -X utf8 apps/desktop/scripts/stage_windows_nsis.py --downloads $reviewedArchives --desktop apps/desktop/target/release/tsukimi-desktop.exe --daemon target/release/tsukimi-daemon.exe --output $staging --bundle-with-node $node
 ```
 
-JSON 收据包含安装器路径、大小、SHA-256 及两个输入 PE 摘要。在本机已生成 NSIS 3.13 安装器并核对两份 PE，不执行安装器。安装/升级/卸载须在另获授权、可丢弃的 Windows VM 运行：确认可选独立安装目录、无便携 marker、默认 `%LOCALAPPDATA%\Tsukimi` 独立；停 daemon 后卸载并核对预置实例/数据库/备份，重装后重新读回。校验包内文件不代替以上动作。不使用测试包发行。
+JSON 收据记录安装器路径、大小、SHA-256 和两个输入 PE 的摘要。在获准使用的测试 VM 中检查默认及自选安装路径、双击快捷方式和独立的数据目录。停 daemon 后卸载并核对预置实例、数据库和备份，重装后重新读回。

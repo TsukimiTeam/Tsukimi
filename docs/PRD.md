@@ -1,5 +1,7 @@
 # Tsukimi（月见）产品需求与追踪表
 
+2026-12-13 Windows 启动修复覆盖 TS-002、TS-010、TS-033。分开默认安装路径与私有数据根。窗口初始化失败时显示可复制的错误阶段和系统错误码。 [复现和验证](internal/windows-desktop-startup.md)
+
 2026-12-13 Windows 便携版增量覆盖 TS-003、007、008、009、014、016、017。新建实例按框架自动选择环境，下载和安装分开确认。导入项目复用已核验的工具，Bridge 增加一个已核验的 TRSS 源码组合。原能力和阶段状态保持不变，详见[验证记录](internal/portable-instance-repair.md)。
 
 2026-12-10 Windows 首发增量：TS-001/006/007/028/030/033/035 的导航、任务、安装审阅、可选框架要求元数据、动效、自动发布及签名更新脚本已实现；相关整项仍为 partial。当前 39 契约、280 DTO、139 操作，前端 52 测试；没有把账号/隔离等缺口或未做的原生验收改成 completed。[完整增量及剩余需求](internal/windows-first-release.md) · [ADR 0026](decisions/0026-windows-release-and-navigation.md)。

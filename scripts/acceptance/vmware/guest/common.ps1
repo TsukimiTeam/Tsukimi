@@ -72,14 +72,17 @@ function Send-Owner([string]$Root, [int]$ProcessId, [string]$Method, [string]$Ro
     } finally { $pipe.Dispose() }
 }
 
-function Test-Owner([string]$ProgramDirectory, [string]$DataRoot, [string]$Version, [bool]$Seed, [switch]$Server) {
+function Test-Owner([string]$ProgramDirectory, [string]$DataRoot, [string]$Version, [bool]$Seed, [switch]$Server, [switch]$UseDefaultRoot) {
     $leaf = 'tsukimi-daemon.exe'
     if ($Server) { $leaf = 'tsukimi-server.exe' }
     $image = Assert-NormalPath (Join-Path $ProgramDirectory $leaf)
     if (Test-Path -LiteralPath (Join-Path $DataRoot 'discovery.json')) { throw 'EXISTING_OWNER' }
-    $arguments = @('--data-dir', ('"'+$DataRoot+'"'))
+    $arguments = @()
+    if (!$UseDefaultRoot) { $arguments += @('--data-dir', ('"'+$DataRoot+'"')) }
     if ($Server) { $arguments += @('--host','127.0.0.1','--port','0') }
-    $owner = Start-Process -FilePath $image -WorkingDirectory $ProgramDirectory -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $launch = @{FilePath=$image;WorkingDirectory=$ProgramDirectory;WindowStyle='Hidden';PassThru=$true}
+    if ($arguments.Count) { $launch.ArgumentList=$arguments }
+    $owner = Start-Process @launch
     $opened = $false
     $observation = $null
     try {

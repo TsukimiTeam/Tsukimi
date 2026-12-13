@@ -477,240 +477,314 @@ fn tray_image() -> Result<tauri::image::Image<'static>, Box<dyn std::error::Erro
     ))
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let options = options()?;
+#[derive(Clone, Copy)]
+enum StartupPhase {
+    Data,
+    #[cfg(windows)]
+    Update,
+    Daemon,
+    Window,
+}
+
+impl StartupPhase {
+    fn report(self, dialog: bool, error: &(dyn std::error::Error + 'static)) {
+        let (code, message) = match self {
+            Self::Data => (
+                "DESKTOP_STARTUP_DATA",
+                "无法打开月见的数据目录。请检查目录是否位于本机磁盘，且当前 Windows 账户有权访问。\nCould not open the local data directory.",
+            ),
+            #[cfg(windows)]
+            Self::Update => (
+                "DESKTOP_STARTUP_UPDATE",
+                "无法读取月见的启动配置。请检查数据目录的权限。\nCould not read the desktop startup configuration.",
+            ),
+            Self::Daemon => (
+                "DESKTOP_STARTUP_DAEMON",
+                "无法连接本机后台。请检查安装目录中是否有 tsukimi-daemon.exe。\nCould not connect to the local daemon.",
+            ),
+            Self::Window => (
+                "DESKTOP_STARTUP_WINDOW",
+                "无法创建月见窗口。请检查 Microsoft Edge WebView2 Runtime 是否可用。\nCould not create the desktop window.",
+            ),
+        };
+        // Report only the failure stage and OS code. The underlying error can contain a path.
+        let diagnostic = match error.downcast_ref::<io::Error>() {
+            Some(error) => match error.raw_os_error() {
+                Some(number) => format!("{code} ({number})"),
+                None => format!("{code} ({})", error.kind()),
+            },
+            None => code.to_owned(),
+        };
+        eprintln!("Tsukimi desktop could not start. {diagnostic}");
+        #[cfg(windows)]
+        if dialog {
+            windows_shell::show_startup_failure(&format!("{message}\n\n{diagnostic}"));
+        }
+        #[cfg(not(windows))]
+        let _ = (dialog, message);
+    }
+}
+
+fn setup_desktop(
+    application: &mut tauri::App,
+    options: DesktopOptions,
+    #[cfg(windows)] update_context: Option<desktop_update::Context>,
+    phase: &mut StartupPhase,
+) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    let update_probe = options.update_probe;
+    #[cfg(not(windows))]
+    let update_probe = false;
+    let DesktopOptions {
+        root,
+        hidden,
+        test_instance,
+        remote_hosts,
+        #[cfg(windows)]
+        default_startup_profile,
+        ..
+    } = options;
+    #[cfg(windows)]
+    let activation = match windows_shell::Activation::acquire(&root) {
+        Ok(Some(activation)) => Some(activation),
+        Ok(None) => {
+            application.handle().exit(0);
+            return Ok(());
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    application.manage(remote_hosts.build()?);
+    *phase = StartupPhase::Daemon;
+    if test_instance.is_some() || update_probe {
+        let response = tauri::async_runtime::block_on(tsukimi_local::request(
+            &root,
+            LocalRequest {
+                method: "GET".into(),
+                path: "/api/v1/health".into(),
+                body: None,
+                idempotency_key: None,
+            },
+        ))?;
+        if response.status != 200 {
+            return Err(io::Error::other("existing test owner is unavailable").into());
+        }
+    } else {
+        tauri::async_runtime::block_on(ensure_daemon(&root))?;
+    }
+    #[cfg(windows)]
+    {
+        *phase = StartupPhase::Update;
+    }
+    #[cfg(windows)]
+    let updater = update_context
+        .map(|context| {
+            if context.is_dispatched() {
+                tauri::async_runtime::block_on(context.live_owner()).map_err(io::Error::other)?;
+            }
+            desktop_update::Updater::new(context).map_err(io::Error::other)
+        })
+        .transpose()?;
+    *phase = StartupPhase::Data;
+    #[cfg(windows)]
+    let Some(activation) = (match activation {
+        Some(activation) => Some(activation),
+        None => windows_shell::Activation::acquire(&root)?,
+    }) else {
+        application.handle().exit(0);
+        return Ok(());
+    };
+    let webview_data = root.join("desktop-webview");
+    #[cfg(windows)]
+    let profile = windows_shell::DirectoryPin::profile(&webview_data)?;
+    *phase = StartupPhase::Window;
+    let show = MenuItem::with_id(
+        application,
+        "show",
+        "显示 Tsukimi / Show Tsukimi",
+        true,
+        None::<&str>,
+    )?;
+    let hide = MenuItem::with_id(
+        application,
+        "hide",
+        "隐藏到托盘 / Hide to tray",
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(
+        application,
+        "exit-gui",
+        "退出界面，保持后台 / Exit GUI, keep daemon",
+        true,
+        None::<&str>,
+    )?;
+    let stop = MenuItem::with_id(
+        application,
+        "stop-owner",
+        "停止实例与后台并退出 / Stop all and exit",
+        cfg!(windows),
+        None::<&str>,
+    )?;
+    let separator = PredefinedMenuItem::separator(application)?;
+    let tray_menu = Menu::with_items(application, &[&show, &hide, &separator, &quit, &stop])?;
+    let submenu = Submenu::with_items(
+        application,
+        "Tsukimi",
+        true,
+        &[&show, &hide, &separator, &quit, &stop],
+    )?;
+    #[cfg(windows)]
+    {
+        let open_data = MenuItem::with_id(
+            application,
+            "open-data-directory",
+            "打开本机数据目录 / Open local data directory",
+            true,
+            None::<&str>,
+        )?;
+        tray_menu.append(&open_data)?;
+        submenu.append(&open_data)?;
+        let notification = MenuItem::with_id(
+            application,
+            "test-notification",
+            "测试桌面通知 / Test desktop notification",
+            true,
+            None::<&str>,
+        )?;
+        submenu.append(&notification)?;
+    }
+    let window_menu = Menu::with_items(application, &[&submenu])?;
+    application.set_menu(window_menu)?;
+    #[cfg(windows)]
+    let close_behavior = windows_shell::load_close_behavior(&root).unwrap_or_default();
+    application.manage(DesktopState {
+        root,
+        test_hidden: hidden,
+        probe_closed_to_tray: AtomicBool::new(false),
+        stopping: AtomicBool::new(false),
+        stop_item: stop,
+        quit_item: quit,
+        #[cfg(windows)]
+        activation,
+        #[cfg(windows)]
+        _profile: profile,
+        #[cfg(windows)]
+        close_behavior: std::sync::Mutex::new(close_behavior),
+        #[cfg(windows)]
+        default_startup_profile,
+        #[cfg(windows)]
+        picking: AtomicBool::new(false),
+        #[cfg(windows)]
+        notifications: Default::default(),
+        #[cfg(windows)]
+        updater,
+        #[cfg(windows)]
+        update_probe,
+    });
+    let icon = tray_image()?;
+    TrayIconBuilder::with_id("tsukimi")
+        .icon(icon)
+        .tooltip("Tsukimi")
+        .menu(&tray_menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(application)?;
+    let window = tauri::WebviewWindowBuilder::from_config(
+        application,
+        &application.config().app.windows[0],
+    )?
+    .visible(!hidden)
+    .data_directory(webview_data)
+    .on_navigation(|url| {
+        matches!(
+            (url.scheme(), url.host_str()),
+            ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+        ) && url.port().is_none()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+    .on_document_title_changed(|window, title| {
+        let state = window.state::<DesktopState>();
+        if state.test_hidden
+            && state.probe_closed_to_tray.load(Ordering::Acquire)
+            && title.starts_with("Tsukimi instance-probe:")
+        {
+            let _ = window.set_title(&format!("{title} · Hidden to tray"));
+        } else {
+            let _ = window.set_title(&title);
+        }
+    });
+    #[cfg(feature = "dev-probes")]
+    let window = if let Some(identifier) = test_instance {
+        window.initialization_script(format!(
+            "({})({});",
+            include_str!("../tests/instance-probe.js"),
+            serde_json::to_string(&identifier)?
+        ))
+    } else {
+        window
+    };
+    window.build()?;
+    #[cfg(windows)]
+    {
+        let application = application.handle().clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let state = application.state::<DesktopState>();
+                match state.activation.take_request() {
+                    Ok(true) if !state.stopping.load(Ordering::Acquire) => {
+                        show_main(&application);
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+fn run(dialog: bool) -> Result<(), (StartupPhase, Box<dyn std::error::Error>)> {
+    let options = options().map_err(|error| (StartupPhase::Data, error.into()))?;
     #[cfg(windows)]
     let update_context = if options.update_probe {
         None
     } else {
-        let mut context = desktop_update::Context::new(&options).map_err(io::Error::other)?;
+        let mut context = desktop_update::Context::new(&options)
+            .map_err(|code| (StartupPhase::Update, io::Error::other(code).into()))?;
         if context
             .bootstrap(options.update_wait)
-            .map_err(io::Error::other)?
+            .map_err(|code| (StartupPhase::Update, io::Error::other(code).into()))?
         {
             return Ok(());
         }
         Some(context)
     };
-    let application = tauri::Builder::default()
+    tauri::Builder::default()
         .setup(move |application| {
-            #[cfg(windows)]
-            let update_probe = options.update_probe;
-            #[cfg(not(windows))]
-            let update_probe = false;
-            let DesktopOptions {
-                root,
-                hidden,
-                test_instance,
-                remote_hosts,
-                #[cfg(windows)]
-                default_startup_profile,
-                ..
-            } = options;
-            #[cfg(windows)]
-            let activation = match windows_shell::Activation::acquire(&root) {
-                Ok(Some(activation)) => Some(activation),
-                Ok(None) => {
-                    application.handle().exit(0);
-                    return Ok(());
-                }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-                Err(error) => return Err(error.into()),
-            };
-            application.manage(remote_hosts.build()?);
-            if test_instance.is_some() || update_probe {
-                let response = tauri::async_runtime::block_on(tsukimi_local::request(
-                    &root,
-                    LocalRequest {
-                        method: "GET".into(),
-                        path: "/api/v1/health".into(),
-                        body: None,
-                        idempotency_key: None,
-                    },
-                ))?;
-                if response.status != 200 {
-                    return Err(io::Error::other("existing test owner is unavailable").into());
-                }
-            } else {
-                tauri::async_runtime::block_on(ensure_daemon(&root))?;
-            }
-            #[cfg(windows)]
-            let updater = update_context
-                .map(|context| {
-                    if context.is_dispatched() {
-                        tauri::async_runtime::block_on(context.live_owner())
-                            .map_err(io::Error::other)?;
-                    }
-                    desktop_update::Updater::new(context).map_err(io::Error::other)
-                })
-                .transpose()?;
-            #[cfg(windows)]
-            let Some(activation) = (match activation {
-                Some(activation) => Some(activation),
-                None => windows_shell::Activation::acquire(&root)?,
-            }) else {
-                application.handle().exit(0);
-                return Ok(());
-            };
-            let webview_data = root.join("desktop-webview");
-            #[cfg(windows)]
-            let profile = windows_shell::DirectoryPin::profile(&webview_data)?;
-            let show = MenuItem::with_id(
+            let mut phase = StartupPhase::Data;
+            if let Err(error) = setup_desktop(
                 application,
-                "show",
-                "显示 Tsukimi / Show Tsukimi",
-                true,
-                None::<&str>,
-            )?;
-            let hide = MenuItem::with_id(
-                application,
-                "hide",
-                "隐藏到托盘 / Hide to tray",
-                true,
-                None::<&str>,
-            )?;
-            let quit = MenuItem::with_id(
-                application,
-                "exit-gui",
-                "退出界面，保持后台 / Exit GUI, keep daemon",
-                true,
-                None::<&str>,
-            )?;
-            let stop = MenuItem::with_id(
-                application,
-                "stop-owner",
-                "停止实例与后台并退出 / Stop all and exit",
-                cfg!(windows),
-                None::<&str>,
-            )?;
-            let separator = PredefinedMenuItem::separator(application)?;
-            let tray_menu =
-                Menu::with_items(application, &[&show, &hide, &separator, &quit, &stop])?;
-            let submenu = Submenu::with_items(
-                application,
-                "Tsukimi",
-                true,
-                &[&show, &hide, &separator, &quit, &stop],
-            )?;
-            #[cfg(windows)]
-            {
-                let open_data = MenuItem::with_id(
-                    application,
-                    "open-data-directory",
-                    "打开本机数据目录 / Open local data directory",
-                    true,
-                    None::<&str>,
-                )?;
-                tray_menu.append(&open_data)?;
-                submenu.append(&open_data)?;
-                let notification = MenuItem::with_id(
-                    application,
-                    "test-notification",
-                    "测试桌面通知 / Test desktop notification",
-                    true,
-                    None::<&str>,
-                )?;
-                submenu.append(&notification)?;
-            }
-            let window_menu = Menu::with_items(application, &[&submenu])?;
-            application.set_menu(window_menu)?;
-            #[cfg(windows)]
-            let close_behavior = windows_shell::load_close_behavior(&root).unwrap_or_default();
-            application.manage(DesktopState {
-                root,
-                test_hidden: hidden,
-                probe_closed_to_tray: AtomicBool::new(false),
-                stopping: AtomicBool::new(false),
-                stop_item: stop,
-                quit_item: quit,
+                options,
                 #[cfg(windows)]
-                activation,
-                #[cfg(windows)]
-                _profile: profile,
-                #[cfg(windows)]
-                close_behavior: std::sync::Mutex::new(close_behavior),
-                #[cfg(windows)]
-                default_startup_profile,
-                #[cfg(windows)]
-                picking: AtomicBool::new(false),
-                #[cfg(windows)]
-                notifications: Default::default(),
-                #[cfg(windows)]
-                updater,
-                #[cfg(windows)]
-                update_probe,
-            });
-            let icon = tray_image()?;
-            TrayIconBuilder::with_id("tsukimi")
-                .icon(icon)
-                .tooltip("Tsukimi")
-                .menu(&tray_menu)
-                .show_menu_on_left_click(false)
-                .on_tray_icon_event(|tray, event| {
-                    if matches!(
-                        event,
-                        TrayIconEvent::Click {
-                            button: MouseButton::Left,
-                            button_state: MouseButtonState::Up,
-                            ..
-                        }
-                    ) {
-                        show_main(tray.app_handle());
-                    }
-                })
-                .build(application)?;
-            let window = tauri::WebviewWindowBuilder::from_config(
-                application,
-                &application.config().app.windows[0],
-            )?
-            .visible(!hidden)
-            .data_directory(webview_data)
-            .on_navigation(|url| {
-                matches!(
-                    (url.scheme(), url.host_str()),
-                    ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-                ) && url.port().is_none()
-                    && url.username().is_empty()
-                    && url.password().is_none()
-            })
-            .on_document_title_changed(|window, title| {
-                let state = window.state::<DesktopState>();
-                if state.test_hidden
-                    && state.probe_closed_to_tray.load(Ordering::Acquire)
-                    && title.starts_with("Tsukimi instance-probe:")
-                {
-                    let _ = window.set_title(&format!("{title} · Hidden to tray"));
-                } else {
-                    let _ = window.set_title(&title);
-                }
-            });
-            #[cfg(feature = "dev-probes")]
-            let window = if let Some(identifier) = test_instance {
-                window.initialization_script(format!(
-                    "({})({});",
-                    include_str!("../tests/instance-probe.js"),
-                    serde_json::to_string(&identifier)?
-                ))
-            } else {
-                window
-            };
-            window.build()?;
-            #[cfg(windows)]
-            {
-                let application = application.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        tokio::time::sleep(Duration::from_millis(100)).await;
-                        let state = application.state::<DesktopState>();
-                        match state.activation.take_request() {
-                            Ok(true) if !state.stopping.load(Ordering::Acquire) => {
-                                show_main(&application);
-                            }
-                            Ok(_) => {}
-                            Err(_) => break,
-                        }
-                    }
-                });
+                update_context,
+                &mut phase,
+            ) {
+                phase.report(dialog, error.as_ref());
+                application.handle().exit(1);
             }
             Ok(())
         })
@@ -757,16 +831,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             api_request,
             remote::remote_host_request,
             shell::desktop_request
-        ]);
-    application.run(tauri::generate_context!())?;
-    Ok(())
+        ])
+        .run(tauri::generate_context!())
+        .map_err(|error| (StartupPhase::Window, error.into()))
 }
 
 fn main() {
-    if run().is_err() {
-        eprintln!(
-            "Tsukimi desktop could not initialize. Check the approved data directory, local daemon and platform prerequisites."
-        );
+    let dialog = !env::args_os().skip(1).any(|arg| {
+        matches!(
+            arg.to_str(),
+            Some("--desktop-update-probe" | "--test-hidden")
+        )
+    });
+    if let Err((phase, error)) = run(dialog) {
+        phase.report(dialog, error.as_ref());
         std::process::exit(1);
     }
 }

@@ -1,5 +1,9 @@
 # Phase 10 增强版验收（未完成）
 
+## Windows 安装版默认启动（2026-12-13）
+
+纳入默认安装目录、首次打开、后台复用和启动错误可见性的原生回归。实测平台及结果见[启动故障记录](../internal/windows-desktop-startup.md)。
+
 ## Windows 便携版回归（2026-12-13）
 
 在独立数据目录中验证了 TRSS 的 Bridge 预加载、插件扫描、依赖计划、Windows 子进程命令和两种框架的新建确认流程。验证没有接入真实账号，平台发行门禁保持原状。详见[验证记录](../internal/portable-instance-repair.md)。

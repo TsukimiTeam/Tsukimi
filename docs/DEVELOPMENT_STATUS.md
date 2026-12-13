@@ -1,5 +1,9 @@
 # 开发状态
 
+## Windows 安装版启动修复（2026-12-13）
+
+在 Windows 11 虚拟机确认 0.0.2 从默认安装目录启动时没有出现窗口。新启动路径将安装文件和数据分开，沿用旧数据根并对启动失败给出系统对话框。 [复现和验证](internal/windows-desktop-startup.md)
+
 ## Windows 便携版实例修复（2026-12-13）
 
 本地构建已在 Windows x64 验证新建实例的环境检查、安装确认和已有 TRSS 项目的管理连接。界面按语言显示简称，关于页保留全称。测试范围和限制见[验证记录](internal/portable-instance-repair.md)与 [ADR 0027](decisions/0027-portable-instance-compatibility.md)。未发布新版本。

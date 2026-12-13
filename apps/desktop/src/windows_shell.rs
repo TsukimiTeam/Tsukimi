@@ -41,7 +41,8 @@ use windows_sys::Win32::{
     UI::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
-            IDNO, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW, SW_SHOWNORMAL,
+            IDNO, IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND,
+            MB_YESNO, MessageBoxW, SW_SHOWNORMAL,
         },
     },
 };
@@ -336,6 +337,20 @@ impl Activation {
             WAIT_TIMEOUT => Ok(false),
             _ => Err(io::Error::last_os_error()),
         }
+    }
+}
+
+pub fn show_startup_failure(message: &str) {
+    let caption = wide("Tsukimi · 启动失败 / Startup failed");
+    let message = wide(message);
+    // A launch can fail before the main window exists.
+    unsafe {
+        MessageBoxW(
+            null_mut(),
+            message.as_ptr(),
+            caption.as_ptr(),
+            MB_OK | MB_ICONERROR | MB_SETFOREGROUND,
+        );
     }
 }
 

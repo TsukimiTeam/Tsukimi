@@ -57,7 +57,9 @@ function Get-GuestEnvironment {
         disks=@(Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,DriveType,FileSystem,Size,FreeSpace)
         network=@(Get-NetIPConfiguration | Select-Object InterfaceAlias,@{n='IPv4';e={@($_.IPv4Address.IPAddress)}},@{n='Gateway';e={@($_.IPv4DefaultGateway.NextHop)}})
         proxy=$proxyInfo;firewall=$firewall;defender=$defender;securityReadErrors=$securityErrors
-        preexistingTsukimiData=(Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsukimi'))
+        preexistingTsukimiData=((Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TsukimiData')) -or
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsukimi\state')) -or
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsukimi\owner.lock')))
         cleanBaselineConfirmed=$false
         limitations=@('PATH and uninstall inventory cannot prove absence of arbitrary portable software; owner inspection required.',
           'VMware Tools may install VC runtime; inventory is not evidence of a pre-Tools pristine OS.')
