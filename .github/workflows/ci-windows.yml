@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4.4.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@v4.2.0
+      - uses: pnpm/action-setup@v6
         with:
           run_install: false
       - run: cargo install --locked cargo-audit --version 0.22.0
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-node@v4.4.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@v4.2.0
+      - uses: pnpm/action-setup@v6
         with:
           run_install: false
       - uses: actions/setup-python@v5.6.0

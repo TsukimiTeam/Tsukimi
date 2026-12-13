@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4.4.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@v4.2.0
+      - uses: pnpm/action-setup@v6
         with:
           run_install: false
       - name: Confirm native target and pinned tools
