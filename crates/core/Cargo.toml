@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 hmac = "=0.12.1"
-libsqlite3-sys = "=0.39.1"
+libsqlite3-sys = "=0.40.0"
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
