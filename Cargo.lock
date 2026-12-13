@@ -2394,7 +2394,7 @@ dependencies = [
 name = "tsukimi-framework"
 version = "0.0.4"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "flate2",
  "fs2",
  "getrandom 0.3.4",
@@ -2468,7 +2468,7 @@ dependencies = [
 name = "tsukimi-runtime"
 version = "0.0.4"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "flate2",
  "fs2",
